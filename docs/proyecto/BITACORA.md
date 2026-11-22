@@ -1,5 +1,34 @@
 # Bitácora Técnica del Proyecto
 
+## [2026-11-22] — Base de Conocimiento Científica, de Campo y Tecnología RTK/Marcaje (`feature/semillistas-knowledge-base`)
+
+### Resumen de la Sesión
+Se creó la rama limpia `feature/semillistas-knowledge-base` a partir de `main` y se construyó la base de conocimiento estructurada de siembra directa mediterránea (`docs/conocimiento/`, 11 documentos / 945 líneas) a partir de dos paquetes de fuentes: el acervo completo de la **Asociación Semillistas** (2 manuales PDF + 25 sesiones de formación y tutorización S2S/EURENI) y el cuaderno complementario de **NotebookLM** (52 fuentes técnicas de GNSS RTK, redes NTRIP gratuitas ERVA/IGN, QField, marcaje biodegradable/NFC y economía circular en Elche). No se modificó código de aplicación ni reglas/datos de Firebase.
+
+### Cambios Implementados
+- **Base de Conocimiento Semillistas ([README.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/README.md)):**
+  - [01_fisiologia_humedad_y_priming.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/metodologia/01_fisiologia_humedad_y_priming.md): Fases FI–FII–FIII, `%mcfw` vs `%mcdw`, mejora de lote, Hidropriming (HP) vs Solid Matrix Priming (SMP/CMC) y choque térmico en pregerminación.
+  - [02_protocolo_quercus_bellotas.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/metodologia/02_protocolo_quercus_bellotas.md): Curvas de desecación (< 40 %mcfw), cosecha, microondas, almacenamiento PEbd 1–4 °C, tabla de pregerminados, ventana de lluvia (~100 mm), nodrizas, predación y micorrizas locales.
+  - [03_tutorizacion_campo_y_arba_elx_nv3.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/metodologia/03_tutorizacion_campo_y_arba_elx_nv3.md): Síntesis Nivel 3 (4 sesiones con ARBA Elx y WWF Málaga): marcaje físico (`AA-MM-T-NNN`) vs GPS, luz primaveral vs sombra estival, reactor PVC de hidropriming, escaldado calibrado de algarrobo y especies de Redován (`Periploca angustifolia`, `Withania frutescens`).
+  - [04_transferencia_metodologica_y_clima_nv2.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/metodologia/04_transferencia_metodologica_y_clima_nv2.md): Síntesis Nivel 2 (6 sesiones): diagnóstico del Barranco de Barbasena (Elche), modelo horario de infiltración/escorrentía (`5 L/h` / `2 L/h`), flujo "Botón Rojo", siembra rasa, herramientas y financiación.
+  - [05_novedades_eureni_2026.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/metodologia/05_novedades_eureni_2026.md): Actualizaciones 2026 (7 sesiones EURENI): cajas rígidas herméticas para *Q. ilex*, protocolo microondas refinado ("sin papel + donut + 2 platos"), cosecha separada por árbol madre, maduración artificial de bellotas verdes y mezclas de priming.
+  - [06_biotecnologia_semillas_nv1.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/metodologia/06_biotecnologia_semillas_nv1.md): Síntesis Nivel 1 (8 sesiones): Regla de Harrington, potencial hídrico/O₂/fitocromo, hardware DIY open-source (horno Arduino, cámara, hormigonera peletizadora), salmuera (*Juniperus*) y protocolo de endomicorrizas.
+  - [fichas_tecnicas_semillistas.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/especies/fichas_tecnicas_semillistas.md): Tabla maestra de las 10 especies SeedLab + parámetros de campo + especies adicionales de los cursos.
+- **Tecnología de Campo, RTK y Marcaje Sostenible (`docs/conocimiento/tecnologia_campo/`):**
+  - [01_gnss_rtk_erva_ign_y_qfield.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/tecnologia_campo/01_gnss_rtk_erva_ign_y_qfield.md): Comparativa GNSS RTK low-cost (`u-blox ZED-F9P`, `simpleRTK2B`), estudio bajo dosel (Bene & Tomaštík, 2026), credenciales/parámetros de acceso gratuito a **ERVA** (`icv.gva.es:2101`) e **IGN SPTR**, arquitectura Android Mock Locations, *Seeder Stick* DIY y patrones QField.
+  - [02_marcaje_biodegradable_nfc_y_economia_circular.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/tecnologia_campo/02_marcaje_biodegradable_nfc_y_economia_circular.md): Matriz de balizas/bridas biodegradables (`BioMarker`, `Intermas Solanyl`, `HellermannTyton BDG150`, `FibreStrap`), papel semilla QR, tags **NFC `NTAG213` IP67** y protocolo de economía circular **Fundación Juan Perán (Pikolinos) × Filcor × ARBA Elx**.
+- **Hoja de Ruta de Mejoras para la App:**
+  - [propuestas_mejora_sembrador_arba_elx.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/mejoras_app/propuestas_mejora_sembrador_arba_elx.md): Plan priorizado (`P0` / `P1` / `P2` + Pilar RTK/NFC) listo para ejecutar sobre `seedProtocolsCatalog.js`, `SowingForm.jsx`, `MonitoringRadarView.jsx`, `CheckupFormModal.jsx`, `monitoringUtils.js`, `CampaignManager.jsx` y `csvUtils.js`.
+
+### Decisiones Técnicas y Entorno
+- **Rama aislada:** Todo el trabajo queda versionado en `feature/semillistas-knowledge-base`, dejando `main` y Firebase producción 100 % intactos.
+- **Skill `notebooklm-skill`:** Enlazada globalmente en `~/.gemini/config/skills/notebooklm-skill`, corregidos bugs de login y captura de respuesta en `auth_manager.py`/`ask_question.py`, y registrado el cuaderno en `library.json` para futuras consultas.
+
+### Verificación
+- Solo cambios documentales en `docs/` (`git status` y `git diff --stat` auditados; cero archivos temporales ni credenciales versionadas).
+
+---
+
 ## [2026-11-18] — Entrega 2 (*Open Seed Lab*) en Producción (`main`): Biblioteca Pública de Protocolos, Reglas, Modo Taller y Procedencia Genética
 
 ### Resumen de la Sesión
