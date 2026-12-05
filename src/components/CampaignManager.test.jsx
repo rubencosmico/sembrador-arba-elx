@@ -274,4 +274,91 @@ describe('CampaignManager', () => {
             );
         });
     });
+
+    it('auto-calculates seeds from sample weight, saves P1.2 traceability fields, and displays lot alerts', async () => {
+        firestore.addDoc.mockResolvedValue({ id: 'new-seed-p12' });
+        firestore.onSnapshot.mockImplementation((target, cb) => {
+            if (typeof target === 'string' && target.endsWith('/campaigns')) {
+                cb({ docs: [mockCampaignDoc] });
+            } else if (typeof target === 'string' && target.endsWith('/seeds')) {
+                cb({
+                    docs: [
+                        ...mockSeedDocs,
+                        {
+                            id: 's3-alert',
+                            data: () => ({
+                                species: 'Pistacia lentiscus',
+                                totalQuantity: 200,
+                                lotType: 'pregerminated',
+                                primingDate: '2025-01-01',
+                                pregerminationTempC: 20,
+                                userAssignments: []
+                            })
+                        }
+                    ]
+                });
+            } else if (typeof target === 'string' && target.endsWith('/logs')) {
+                cb({ docs: mockLogDocs });
+            } else {
+                cb({ docs: [] });
+            }
+            return vi.fn();
+        });
+
+        render(
+            <CampaignManager
+                db={mockDb}
+                appId={mockAppId}
+                user={mockUser}
+                isSuperAdmin={false}
+                initialCampaignId="camp-1"
+                onBack={vi.fn()}
+                onNavigate={vi.fn()}
+            />
+        );
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Jornada Serra del Molar' })).toBeInTheDocument();
+        });
+
+        fireEvent.click(screen.getByText('Lotes'));
+
+        expect(screen.getByText(/Atemperar el envase cerrado 1–2 horas/)).toBeInTheDocument();
+        expect(screen.getByText(/Priming caducado/)).toBeInTheDocument();
+        expect(screen.getByText(/Riesgo de choque térmico/)).toBeInTheDocument();
+
+        fireEvent.change(screen.getByPlaceholderText('Ej: Encina, Algarrobo...'), {
+            target: { value: 'Pistacia lentiscus' }
+        });
+        fireEvent.change(screen.getByLabelText('Peso Total (g)'), { target: { value: '250' } });
+        fireEvent.change(screen.getByLabelText('Peso 50 sem. (g)'), { target: { value: '12.5' } });
+        expect(screen.getByText('Estimación: 1000 semillas')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Usar en Cant. Total' }));
+
+        fireEvent.change(screen.getByLabelText('Tipo de Lote'), { target: { value: 'pregerminated' } });
+        fireEvent.change(screen.getByLabelText('Envase de Almacenamiento'), { target: { value: 'pebd_50um' } });
+        fireEvent.change(screen.getByLabelText('%mcfw Humedad'), { target: { value: '5.2' } });
+        fireEvent.change(screen.getByLabelText('Fecha Priming'), { target: { value: '2026-11-25' } });
+        fireEvent.change(screen.getByLabelText('Tª Pregerminación (°C)'), { target: { value: '15' } });
+
+        fireEvent.click(screen.getByRole('button', { name: /Guardar Semillas/i }));
+
+        await waitFor(() => {
+            expect(firestore.addDoc).toHaveBeenCalledWith(
+                'artifacts/test-app/public/data/seeds',
+                expect.objectContaining({
+                    species: 'Pistacia lentiscus',
+                    totalQuantity: 1000,
+                    lotType: 'pregerminated',
+                    containerType: 'pebd_50um',
+                    storageMoisturePctFW: 5.2,
+                    weightTotalG: 250,
+                    weight50SeedsG: 12.5,
+                    primingDate: '2026-11-25',
+                    pregerminationTempC: 15
+                })
+            );
+        });
+    });
 });

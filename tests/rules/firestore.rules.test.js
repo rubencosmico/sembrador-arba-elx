@@ -24,6 +24,9 @@ const checkupDocPath = (checkupId) =>
 const campaignDocPath = (campId) =>
     `artifacts/${APP_ID}/public/data/campaigns/${campId}`;
 
+const seedDocPath = (seedId) =>
+    `artifacts/${APP_ID}/public/data/seeds/${seedId}`;
+
 const makeBaseLog = (userId = 'sower-1') => ({
     campaignId: 'camp-1',
     seedId: 'seed-1',
@@ -422,6 +425,101 @@ describe('Firestore Security Rules — campaigns P1.1', () => {
         await assertFails(
             updateDoc(doc(ownerDb, campaignDocPath('camp-hydric')), {
                 altitudeMeters: 5000
+            })
+        );
+    });
+});
+
+describe('Firestore Security Rules — seeds P1.2', () => {
+    let testEnv;
+
+    const makeBaseSeed = () => ({
+        campaignId: 'camp-seeds',
+        species: 'Pistacia lentiscus',
+        provider: 'ARBA Elx',
+        treatment: 'HP 2d',
+        totalQuantity: 1000,
+        assignedSeeds: [],
+        userAssignments: [],
+        createdAt: Timestamp.now()
+    });
+
+    beforeAll(async () => {
+        const rules = fs.readFileSync(RULES_PATH, 'utf8');
+        testEnv = await initializeTestEnvironment({
+            projectId: PROJECT_ID,
+            firestore: {
+                host: '127.0.0.1',
+                port: 8088,
+                rules
+            }
+        });
+    });
+
+    beforeEach(async () => {
+        await testEnv.clearFirestore();
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), campaignDocPath('camp-seeds')), {
+                name: 'Jornada Lotes',
+                status: 'active',
+                visibility: 'public',
+                ownerId: 'owner-1',
+                participants: ['owner-1'],
+                createdAt: Timestamp.now()
+            });
+        });
+    });
+
+    afterAll(async () => {
+        if (testEnv) {
+            await testEnv.cleanup();
+        }
+    });
+
+    it('allows campaign owner to create seed lot with all 9 P1.2 traceability fields', async () => {
+        const ownerDb = testEnv.authenticatedContext('owner-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            setDoc(doc(ownerDb, seedDocPath('seed-p12')), {
+                ...makeBaseSeed(),
+                lotType: 'pregerminated',
+                harvestDate: '2026-10-18',
+                motherTreeCount: 48,
+                weightTotalG: 250,
+                weight50SeedsG: 12.5,
+                storageMoisturePctFW: 5.2,
+                containerType: 'pebd_50um',
+                primingDate: '2026-11-25',
+                pregerminationTempC: 15
+            })
+        );
+    });
+
+    it('preserves backward compatibility for legacy seed lots without P1.2 fields', async () => {
+        const ownerDb = testEnv.authenticatedContext('owner-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(setDoc(doc(ownerDb, seedDocPath('seed-legacy')), makeBaseSeed()));
+    });
+
+    it('rejects invalid lotType, containerType or storageMoisturePctFW > 100', async () => {
+        const ownerDb = testEnv.authenticatedContext('owner-1', REAL_USER_CLAIMS).firestore();
+
+        await assertFails(
+            setDoc(doc(ownerDb, seedDocPath('seed-bad-type')), {
+                ...makeBaseSeed(),
+                lotType: 'magic_priming'
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(ownerDb, seedDocPath('seed-bad-container')), {
+                ...makeBaseSeed(),
+                containerType: 'cubo_abierto'
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(ownerDb, seedDocPath('seed-bad-moisture')), {
+                ...makeBaseSeed(),
+                storageMoisturePctFW: 120
             })
         );
     });

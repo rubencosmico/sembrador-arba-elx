@@ -84,6 +84,15 @@ service cloud.firestore {
     //   - protocolId: string | null (optional, <= 128 chars)
     //   - originLocation: string | null (optional, <= 200 chars)
     //   - harvestYear: string | number | null (optional, <= 10 chars or 1900..2100)
+    //   - lotType: string | null (optional, 'control' | 'hydropriming' | 'smp_cmc' | 'pregerminated')
+    //   - harvestDate: string | null (optional, <= 20 chars)
+    //   - motherTreeCount: int | null (optional, 0..10000)
+    //   - weightTotalG: number | null (optional, 0..1000000)
+    //   - weight50SeedsG: number | null (optional, 0..10000)
+    //   - storageMoisturePctFW: number | null (optional, 0..100)
+    //   - containerType: string | null (optional, 'caja_hermetica' | 'pebd_50um' | 'tarro_cristal_silice' | 'bolsa_pp')
+    //   - primingDate: string | null (optional, <= 20 chars)
+    //   - pregerminationTempC: number | null (optional, -10..50)
     //   - assignedSeeds: list (optional, <= 500 items)
     //   - userAssignments: list (optional, <= 500 items)
     //   - deleted: bool (optional)
@@ -469,6 +478,27 @@ service cloud.firestore {
              (harvestYear == null || (harvestYear is string && harvestYear.size() <= 10) || (harvestYear is number && harvestYear >= 1900 && harvestYear <= 2100));
     }
 
+    function isValidSeedLabFields(data) {
+      let lotType = data.get('lotType', null);
+      let harvestDate = data.get('harvestDate', null);
+      let motherTreeCount = data.get('motherTreeCount', null);
+      let weightTotalG = data.get('weightTotalG', null);
+      let weight50SeedsG = data.get('weight50SeedsG', null);
+      let storageMoisturePctFW = data.get('storageMoisturePctFW', null);
+      let containerType = data.get('containerType', null);
+      let primingDate = data.get('primingDate', null);
+      let pregerminationTempC = data.get('pregerminationTempC', null);
+      return lotType in [null, 'control', 'hydropriming', 'smp_cmc', 'pregerminated'] &&
+             (harvestDate == null || (harvestDate is string && harvestDate.size() <= 20)) &&
+             (motherTreeCount == null || (motherTreeCount is int && motherTreeCount >= 0 && motherTreeCount <= 10000)) &&
+             (weightTotalG == null || (weightTotalG is number && weightTotalG >= 0 && weightTotalG <= 1000000)) &&
+             (weight50SeedsG == null || (weight50SeedsG is number && weight50SeedsG >= 0 && weight50SeedsG <= 10000)) &&
+             (storageMoisturePctFW == null || (storageMoisturePctFW is number && storageMoisturePctFW >= 0 && storageMoisturePctFW <= 100)) &&
+             containerType in [null, 'caja_hermetica', 'pebd_50um', 'tarro_cristal_silice', 'bolsa_pp'] &&
+             (primingDate == null || (primingDate is string && primingDate.size() <= 20)) &&
+             (pregerminationTempC == null || (pregerminationTempC is number && pregerminationTempC >= -10 && pregerminationTempC <= 50));
+    }
+
     function isValidSeed(data) {
       let provider = data.get('provider', null);
       let treatment = data.get('treatment', null);
@@ -479,6 +509,9 @@ service cloud.firestore {
                'campaignId', 'species', 'provider', 'treatment',
                'totalQuantity', 'remainingQuantity', 'quantity', 'photo',
                'protocolId', 'originLocation', 'harvestYear',
+               'lotType', 'harvestDate', 'motherTreeCount',
+               'weightTotalG', 'weight50SeedsG', 'storageMoisturePctFW',
+               'containerType', 'primingDate', 'pregerminationTempC',
                'assignedSeeds', 'userAssignments', 'deleted', 'createdAt'
              ]) &&
              data.keys().hasAll(['campaignId', 'species']) &&
@@ -491,6 +524,7 @@ service cloud.firestore {
              (quantity == null || (quantity is string && quantity.size() <= 50) || (quantity is number && quantity >= 0 && quantity <= 1000000)) &&
              (photo == null || photo == '' || (photo is string && photo.size() <= 350000 && (photo.matches("^data:image/.*") || isValidUrl(photo)))) &&
              isValidSeedMeta(data) &&
+             isValidSeedLabFields(data) &&
              (!('assignedSeeds' in data) || (data.assignedSeeds is list && data.assignedSeeds.size() <= 500)) &&
              (!('userAssignments' in data) || (data.userAssignments is list && data.userAssignments.size() <= 500)) &&
              (!('deleted' in data) || data.deleted is bool) &&

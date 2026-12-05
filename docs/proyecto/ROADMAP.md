@@ -89,7 +89,7 @@
 
 ### Fase 3: Inteligencia Hídrica ("Botón Rojo"), Lotes, RTK y Web NFC (P1 / P2 — EN CURSO)
 - [x] **P1.1 — Balance Hídrico Horario Open-Meteo / MeteoElx y Catas de Suelo:** Cálculo de lluvia efectiva descontando escorrentía horaria (`9 / 5 / 2 L/h`), penetración en cm, semáforo "Botón Rojo" y cuenta atrás de días post-lluvia.
-- [ ] **P1.2 — Trazabilidad de Lotes, Priming y Caducidades (`CampaignManager.jsx`):** Tipo de tratamiento (`C`, `HP`, `SMP`, `Pregerminada`), `%mcfw`, envase (caja hermética / PEbd), alertas de caducidad de priming (60 d) y choque térmico en pregerminación (EURENI 2026).
+- [x] **P1.2 — Trazabilidad de Lotes, Priming y Caducidades (`CampaignManager.jsx`):** Tipo de tratamiento (`C`, `HP`, `SMP`, `Pregerminada`), `%mcfw`, envase (caja hermética / PEbd), alertas de caducidad de priming (60 d) y choque térmico en pregerminación (EURENI 2026).
 - [ ] **P2 — Calculadoras SeedLab, Experimento A/B (`N ≥ 50`), RTK + Diana `< 1 m` (QField) y Web NFC (`NTAG213`):** Integrar indicador `RTK FIX (< 5 cm)` + *averaging* 5 s vía Android Mock Locations (ERVA/IGN), vista diana `< 1 m`, escaneo Web NFC 1-toque sobre conos Pikolinos, calculadoras `%MC` FW/DW + microondas 2026 y exportación 1-clic a plantilla Semillistas + dossier de financiación.
 
 ---
