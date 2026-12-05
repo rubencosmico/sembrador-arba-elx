@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
     Camera, MapPin, Check, Shield, X, Save, Pencil, Trash2, Crosshair,
-    Tag, Zap, AlertTriangle, Compass, Layers, UserCheck, Sparkles
+    Tag, Zap, AlertTriangle, Compass, Layers, UserCheck, Sparkles, Lock, Radio
 } from 'lucide-react';
 import { compressImage } from '../utils/imageUtils';
 import PrecisionMapPicker from './PrecisionMapPicker';
@@ -17,6 +17,13 @@ import {
     generateNextMarkerCode,
     resolveSeedProtocolGuidance
 } from '../utils/sowingUtils';
+import {
+    classifyGnssQuality,
+    computeWeightedGnssAverage,
+    MARKER_PLACEMENT_OPTIONS,
+    MARKER_TYPE_OPTIONS
+} from '../utils/gnssRtkUtils';
+import { normalizeNfcTagId, scanNfcTagOnce } from '../utils/webNfcUtils';
 
 const SowingForm = ({
     initialData,
@@ -50,6 +57,9 @@ const SowingForm = ({
                 : ''
         ),
         markerColor: initialData?.markerColor || stickyDefaults?.markerColor || '',
+        markerType: initialData?.markerType || stickyDefaults?.markerType || '',
+        markerPlacement: initialData?.markerPlacement || stickyDefaults?.markerPlacement || '',
+        nfcTagId: initialData?.nfcTagId || '',
         sowerExperience: initialData?.sowerExperience || stickyDefaults?.sowerExperience || '',
         notes: initialData?.notes || '',
         photo: null,
@@ -64,14 +74,20 @@ const SowingForm = ({
     const [rawGpsLocation, setRawGpsLocation] = useState(initialData?.location?.lat ? initialData.location : null);
     const [gpsStatus, setGpsStatus] = useState(initialData?.location?.lat ? 'success' : 'waiting');
     const [isWatchingGps, setIsWatchingGps] = useState(false);
+    const [isAveragingGps, setIsAveragingGps] = useState(false);
+    const [averagedSamplesCount, setAveragedSamplesCount] = useState(initialData?.location?.sampleCount || 0);
+    const [requireRtkFix, setRequireRtkFix] = useState(false);
+    const [nfcState, setNfcState] = useState({ scanning: false, message: '', error: '' });
     const [isManuallyPinned, setIsManuallyPinned] = useState(false);
     const [isMapOpen, setIsMapOpen] = useState(Boolean(initialData?.location?.lat));
     const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
 
     const watchIdRef = useRef(null);
+    const averagingRef = useRef({ watchId: null, timerId: null, samples: [] });
     const isManuallyPinnedRef = useRef(false);
     const hasGpsFixRef = useRef(Boolean(initialData?.location?.lat));
     const hasVibratedRef = useRef(false);
+    const gnssQuality = classifyGnssQuality(currentLocation?.acc, currentLocation?.gnssSource);
 
     const selectedSeed = seeds.find((s) => s.id === formData.seedId) || null;
     const protocolGuidance = resolveSeedProtocolGuidance(selectedSeed);
@@ -103,8 +119,121 @@ const SowingForm = ({
         setIsWatchingGps(false);
     };
 
+    const stopGpsAveraging = (applyCollected = false) => {
+        const { watchId, timerId, samples } = averagingRef.current;
+        if (timerId !== null) clearTimeout(timerId);
+        if (watchId !== null && 'geolocation' in navigator && typeof navigator.geolocation.clearWatch === 'function') {
+            navigator.geolocation.clearWatch(watchId);
+        }
+        averagingRef.current = { watchId: null, timerId: null, samples: [] };
+        setIsAveragingGps(false);
+
+        if (applyCollected && samples.length > 0) {
+            const averaged = computeWeightedGnssAverage(samples);
+            if (averaged) {
+                const averagedLocation = {
+                    lat: averaged.lat,
+                    lng: averaged.lng,
+                    acc: averaged.acc,
+                    gnssSource: averaged.gnssSource,
+                    sampleCount: averaged.sampleCount
+                };
+                hasGpsFixRef.current = true;
+                isManuallyPinnedRef.current = false;
+                setIsManuallyPinned(false);
+                setRawGpsLocation(averagedLocation);
+                setCurrentLocation(averagedLocation);
+                setAveragedSamplesCount(averaged.sampleCount);
+                setGpsStatus('success');
+                setIsMapOpen(true);
+            }
+        }
+    };
+
+    const startGpsAveraging = async () => {
+        if (!('geolocation' in navigator)) return;
+
+        if (isAveragingGps) {
+            stopGpsAveraging(true);
+            return;
+        }
+
+        stopGpsWatch();
+        averagingRef.current = { watchId: null, timerId: null, samples: [] };
+        setIsAveragingGps(true);
+        setGpsStatus('searching');
+
+        const pushSample = (position) => {
+            const sample = {
+                lat: position.coords.latitude,
+                lng: position.coords.longitude,
+                acc: position.coords.accuracy
+            };
+            averagingRef.current.samples.push(sample);
+            setAveragedSamplesCount(averagingRef.current.samples.length);
+            if (averagingRef.current.samples.length >= 5) {
+                stopGpsAveraging(true);
+            }
+        };
+
+        if (typeof navigator.geolocation.watchPosition === 'function') {
+            averagingRef.current.timerId = setTimeout(() => {
+                stopGpsAveraging(true);
+            }, 5000);
+            averagingRef.current.watchId = navigator.geolocation.watchPosition(
+                pushSample,
+                () => stopGpsAveraging(averagingRef.current.samples.length > 0),
+                { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+            );
+            return;
+        }
+
+        try {
+            const pos = await new Promise((resolve, reject) => {
+                navigator.geolocation.getCurrentPosition(resolve, reject, {
+                    enableHighAccuracy: true,
+                    timeout: 5000,
+                    maximumAge: 0
+                });
+            });
+            pushSample(pos);
+            stopGpsAveraging(true);
+        } catch {
+            stopGpsAveraging(false);
+            setGpsStatus('error');
+        }
+    };
+
+    const handleScanNfc = async () => {
+        setNfcState({ scanning: true, message: 'Acerca el chip NFC al móvil...', error: '' });
+        try {
+            const { serialNumber, textRecord } = await scanNfcTagOnce();
+            setFormData((prev) => ({
+                ...prev,
+                nfcTagId: serialNumber,
+                markerCode: (!prev.markerCode.trim() && /^[A-Z0-9-]{4,30}$/i.test(textRecord))
+                    ? normalizeMarkerCode(textRecord)
+                    : prev.markerCode
+            }));
+            setNfcState({
+                scanning: false,
+                message: `Chip NFC vinculado (${serialNumber})`,
+                error: ''
+            });
+        } catch (err) {
+            setNfcState({
+                scanning: false,
+                message: '',
+                error: err?.message || 'No se pudo leer la etiqueta NFC.'
+            });
+        }
+    };
+
     useEffect(() => {
-        return () => stopGpsWatch();
+        return () => {
+            stopGpsWatch();
+            stopGpsAveraging(false);
+        };
     }, []);
 
     const applyGpsPosition = (position) => {
@@ -220,13 +349,27 @@ const SowingForm = ({
             return;
         }
 
+        if (requireRtkFix && !gnssQuality.isRtkFix) {
+            alert("⚠️ Bloqueo RTK activo: espera señal RTK FIX (≤ 5 cm) o desactiva el bloqueo.");
+            return;
+        }
+
         stopGpsWatch();
+        stopGpsAveraging(false);
 
         const finalLocation = {
             lat: currentLocation?.lat ?? null,
             lng: currentLocation?.lng ?? null,
             acc: currentLocation?.acc ?? null
         };
+        if (gnssQuality.isRtkFix || averagedSamplesCount > 1 || currentLocation?.gnssSource) {
+            finalLocation.gnssSource = gnssQuality.gnssSource;
+        }
+        if (averagedSamplesCount > 1) {
+            finalLocation.sampleCount = averagedSamplesCount;
+        } else if (typeof currentLocation?.sampleCount === 'number' && currentLocation.sampleCount > 1) {
+            finalLocation.sampleCount = currentLocation.sampleCount;
+        }
 
         const seedName = seeds.find((s) => s.id === formData.seedId)?.species || 'Desconocida';
 
@@ -235,6 +378,9 @@ const SowingForm = ({
             holeCount: parseInt(formData.holeCount, 10) || 1,
             markerCode: normalizeMarkerCode(formData.markerCode),
             markerColor: formData.markerColor || null,
+            markerType: formData.markerType || null,
+            markerPlacement: formData.markerPlacement || null,
+            nfcTagId: normalizeNfcTagId(formData.nfcTagId) || null,
             sowerExperience: formData.sowerExperience || null,
             markerTreatmentCode,
             location: finalLocation,
@@ -400,6 +546,57 @@ const SowingForm = ({
                         })}
                     </div>
 
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <select
+                            aria-label="Tipo de marcador físico"
+                            value={formData.markerType}
+                            onChange={(e) => setFormData((p) => ({ ...p, markerType: e.target.value }))}
+                            className="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-bold text-emerald-950 outline-none focus:border-emerald-500"
+                        >
+                            <option value="">Tipo de marcador (Opcional)</option>
+                            {MARKER_TYPE_OPTIONS.map((opt) => (
+                                <option key={opt.id} value={opt.id}>{opt.label}</option>
+                            ))}
+                        </select>
+                        <select
+                            aria-label="Posición del marcador físico"
+                            value={formData.markerPlacement}
+                            onChange={(e) => setFormData((p) => ({ ...p, markerPlacement: e.target.value }))}
+                            className="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-bold text-emerald-950 outline-none focus:border-emerald-500"
+                        >
+                            <option value="">Posición respecto al hoyo (Opcional)</option>
+                            {MARKER_PLACEMENT_OPTIONS.map((opt) => (
+                                <option key={opt.id} value={opt.id}>{opt.label}</option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div className="flex gap-2">
+                        <input
+                            type="text"
+                            maxLength={80}
+                            aria-label="ID de etiqueta NFC"
+                            value={formData.nfcTagId}
+                            onChange={(e) => setFormData((p) => ({ ...p, nfcTagId: e.target.value.toUpperCase() }))}
+                            placeholder="UID NFC (NTAG213, ej. 04:A1:B2:C3)"
+                            className="flex-1 px-3 py-2 rounded-xl border border-emerald-200 bg-white font-mono text-xs font-bold uppercase text-emerald-950 outline-none focus:border-emerald-500"
+                        />
+                        <button
+                            type="button"
+                            onClick={handleScanNfc}
+                            className={`px-3 py-2 rounded-xl text-xs font-black uppercase flex items-center gap-1.5 transition-colors shrink-0 ${nfcState.scanning ? 'bg-amber-500 text-slate-950' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}
+                        >
+                            <Radio size={14} className={nfcState.scanning ? 'animate-pulse' : ''} />
+                            <span>{nfcState.scanning ? 'Leyendo NFC...' : 'Escanear NFC'}</span>
+                        </button>
+                    </div>
+
+                    {(nfcState.message || nfcState.error) && (
+                        <p className={`text-[11px] font-bold ${nfcState.error ? 'text-rose-700' : 'text-indigo-700'}`}>
+                            {nfcState.error || nfcState.message}
+                        </p>
+                    )}
+
                     <p className="text-[11px] font-medium text-emerald-800/70">
                         Rotular en cara Norte del cono/etiqueta · mantener posición fija respecto al golpe.
                     </p>
@@ -562,11 +759,56 @@ const SowingForm = ({
 
                         <button
                             type="button"
+                            onClick={startGpsAveraging}
+                            className={`flex items-center justify-center gap-2 rounded-2xl border-2 px-4 py-3 text-xs font-black uppercase transition-all sm:w-auto ${isAveragingGps ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50'}`}
+                        >
+                            <Compass size={16} className={isAveragingGps ? 'animate-spin' : ''} />
+                            <span>{isAveragingGps ? `Promediando (${averagedSamplesCount}) · Aplicar` : 'Promediar 5 s'}</span>
+                        </button>
+
+                        <button
+                            type="button"
                             onClick={() => setIsMapOpen((prev) => !prev)}
                             className={`flex items-center justify-center gap-2 rounded-2xl border-2 px-4 py-3 text-xs font-black uppercase transition-all sm:w-auto ${isMapOpen ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'}`}
                         >
                             <Crosshair size={16} />
                             <span>{isMapOpen ? 'Ocultar mapa' : 'Situar / Afinar en mapa'}</span>
+                        </button>
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        {gpsStatus === 'success' && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase ${
+                                        gnssQuality.isRtkFix
+                                            ? 'bg-emerald-600 text-white shadow-sm'
+                                            : gnssQuality.isSubmeter
+                                                ? 'bg-cyan-100 text-cyan-900 border border-cyan-300'
+                                                : 'bg-slate-100 text-slate-700'
+                                    }`}
+                                >
+                                    {gnssQuality.label}
+                                </span>
+                                {averagedSamplesCount > 1 && (
+                                    <span className="inline-flex items-center rounded-full bg-indigo-100 px-2.5 py-1 text-[10px] font-bold text-indigo-800">
+                                        Promedio {averagedSamplesCount} muestras
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                        <button
+                            type="button"
+                            aria-pressed={requireRtkFix}
+                            onClick={() => setRequireRtkFix((v) => !v)}
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[10px] font-black uppercase transition-colors ${
+                                requireRtkFix
+                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                                    : 'border-emerald-100 bg-white text-emerald-900/50 hover:border-emerald-300'
+                            }`}
+                        >
+                            <Lock size={11} />
+                            <span>Bloqueo RTK (≤ 5 cm)</span>
                         </button>
                     </div>
 

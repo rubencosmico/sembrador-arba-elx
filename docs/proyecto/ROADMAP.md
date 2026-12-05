@@ -87,10 +87,10 @@
 - [x] **P0.2 — Puente GPS ↔ Marcaje Físico y Siembra Ágil (`SowingForm.jsx`, `logs`, `firestore.rules`):** Código físico `AA-MM-T-NNN` (conos Pikolinos / etiquetas PP), opción `Sur con techo` / `Pino muerto`, alerta anti-hidrogel en sustrato, modo *sticky* (1 sembrador = 1 especie/estrategia) y campo opcional `sowerExperience`.
 - [x] **P0.3 — Monitoreo Rápido por Código y Métricas Oficiales Semillistas (`MonitoringRadarView.jsx`, `CheckupFormModal.jsx`, `monitoringUtils.js`):** Buscador instantáneo por código físico, separación de `% Emergencia`, `Supervivencia 1` y `Supervivencia 2` (con flujo *Quercus* sin T1), `% insolación` primavera/verano, competencia herbácea, vigor/escarda abril y guía visual offline de cotiledones (*Tetraclinis* = 5 acículas).
 
-### Fase 3: Inteligencia Hídrica ("Botón Rojo"), Lotes, RTK y Web NFC (P1 / P2 — EN CURSO)
+### Fase 3: Inteligencia Hídrica ("Botón Rojo"), Lotes, RTK y Web NFC (P1 / P2 — COMPLETADA)
 - [x] **P1.1 — Balance Hídrico Horario Open-Meteo / MeteoElx y Catas de Suelo:** Cálculo de lluvia efectiva descontando escorrentía horaria (`9 / 5 / 2 L/h`), penetración en cm, semáforo "Botón Rojo" y cuenta atrás de días post-lluvia.
 - [x] **P1.2 — Trazabilidad de Lotes, Priming y Caducidades (`CampaignManager.jsx`):** Tipo de tratamiento (`C`, `HP`, `SMP`, `Pregerminada`), `%mcfw`, envase (caja hermética / PEbd), alertas de caducidad de priming (60 d) y choque térmico en pregerminación (EURENI 2026).
-- [ ] **P2 — Calculadoras SeedLab, Experimento A/B (`N ≥ 50`), RTK + Diana `< 1 m` (QField) y Web NFC (`NTAG213`):** Integrar indicador `RTK FIX (< 5 cm)` + *averaging* 5 s vía Android Mock Locations (ERVA/IGN), vista diana `< 1 m`, escaneo Web NFC 1-toque sobre conos Pikolinos, calculadoras `%MC` FW/DW + microondas 2026 y exportación 1-clic a plantilla Semillistas + dossier de financiación.
+- [x] **P2 — Calculadoras SeedLab, Experimento A/B (`N ≥ 50`), RTK + Diana `< 1 m` (QField) y Web NFC (`NTAG213`):** Integrar indicador `RTK FIX (< 5 cm)` + *averaging* 5 s vía Android Mock Locations (ERVA/IGN), vista diana `< 1 m`, escaneo Web NFC 1-toque sobre conos Pikolinos, calculadoras `%MC` FW/DW + microondas 2026 y exportación 1-clic a plantilla Semillistas + dossier de financiación.
 
 ---
 

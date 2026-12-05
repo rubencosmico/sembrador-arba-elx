@@ -250,6 +250,9 @@ const SowerView = ({
                 quantity: String(data.quantity || '1'),
                 markerCode: data.markerCode || null,
                 markerColor: data.markerColor || null,
+                markerType: data.markerType || null,
+                markerPlacement: data.markerPlacement || null,
+                nfcTagId: data.nfcTagId || null,
                 sowerExperience: data.sowerExperience || null,
                 notes: data.notes,
                 location: data.location,
@@ -331,6 +334,8 @@ const SowerView = ({
                     withSubstrate: Boolean(data.withSubstrate),
                     withProtector: Boolean(data.withProtector),
                     markerColor: data.markerColor || '',
+                    markerType: data.markerType || '',
+                    markerPlacement: data.markerPlacement || '',
                     sowerExperience: data.sowerExperience || '',
                     autoGenerateMarker: Boolean(data.markerCode),
                     treatmentCode: data.markerTreatmentCode || 'P'

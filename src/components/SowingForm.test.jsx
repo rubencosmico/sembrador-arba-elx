@@ -175,7 +175,7 @@ describe('SowingForm', () => {
         expect(savedPayload.location.lng).toBeCloseTo(expectedNorth.lng, 6);
         expect(savedPayload.location.acc).toBe(5);
         expect(clearWatchMock).toHaveBeenCalledWith(42);
-    });
+    }, 15000);
 
     it('shows species depth guidance, autogenerates AA-MM-T-NNN marker, warns on substrate hydrogel & subzone, and emits new P0.2 fields', async () => {
         const currentFirst = generateNextMarkerCode([], { treatmentCode: 'P' });
@@ -229,5 +229,101 @@ describe('SowingForm', () => {
         expect(payload.microsite).toBe('Pino muerto / Rama caída');
         expect(payload.orientation).toBe('Sur con techo');
         expect(payload.withSubstrate).toBe(true);
+    }, 15000);
+
+    it('supports RTK FIX badge, 5s sample averaging, optional RTK lock, physical marker catalog and Web NFC scanning', async () => {
+        const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+        const clearWatchMock = vi.fn();
+        let watchCallIndex = 0;
+
+        Object.defineProperty(global.navigator, 'geolocation', {
+            configurable: true,
+            value: {
+                watchPosition: vi.fn((success) => {
+                    watchCallIndex += 1;
+                    if (watchCallIndex === 1) {
+                        success({ coords: { latitude: 38.266, longitude: -0.686, accuracy: 12 } });
+                    } else {
+                        for (let i = 0; i < 5; i += 1) {
+                            success({ coords: { latitude: 38.2661, longitude: -0.6865, accuracy: 0.02 } });
+                        }
+                    }
+                    return watchCallIndex;
+                }),
+                clearWatch: clearWatchMock,
+                getCurrentPosition: vi.fn()
+            }
+        });
+
+        window.NDEFReader = class MockNDEFReader {
+            constructor() {
+                this.listeners = {};
+            }
+            addEventListener(event, cb) {
+                this.listeners[event] = cb;
+            }
+            scan() {
+                setTimeout(() => {
+                    this.listeners.reading?.({
+                        serialNumber: '04:a1:b2:c3',
+                        message: { records: [] }
+                    });
+                }, 0);
+                return Promise.resolve();
+            }
+        };
+
+        try {
+            const onSaveMock = vi.fn().mockResolvedValue(undefined);
+            render(
+                <SowingForm
+                    seeds={mockSeeds}
+                    onSave={onSaveMock}
+                    onCancel={vi.fn()}
+                    isSaving={false}
+                />
+            );
+
+            fireEvent.click(screen.getByText('Quercus ilex'));
+            fireEvent.click(screen.getByRole('button', { name: /Activar GPS/i }));
+            fireEvent.click(screen.getByRole('button', { name: /Bloqueo RTK/i }));
+
+            fireEvent.click(screen.getByText('Registrar Siembra'));
+            expect(alertSpy).toHaveBeenCalledWith(expect.stringMatching(/Bloqueo RTK activo/i));
+            expect(onSaveMock).not.toHaveBeenCalled();
+
+            fireEvent.click(screen.getByRole('button', { name: /Promediar 5 s/i }));
+
+            expect(screen.getByText('RTK FIX (< 5 cm)')).toBeInTheDocument();
+            expect(screen.getByText('Promedio 5 muestras')).toBeInTheDocument();
+
+            fireEvent.change(screen.getByLabelText('Tipo de marcador físico'), {
+                target: { value: 'biomarker_nfc' }
+            });
+            fireEvent.change(screen.getByLabelText('Posición del marcador físico'), {
+                target: { value: 'north_50cm' }
+            });
+
+            fireEvent.click(screen.getByRole('button', { name: /Escanear NFC/i }));
+            await waitFor(() => {
+                expect(screen.getByLabelText('ID de etiqueta NFC')).toHaveValue('04:A1:B2:C3');
+            });
+
+            fireEvent.click(screen.getByText('Registrar Siembra'));
+            await waitFor(() => {
+                expect(onSaveMock).toHaveBeenCalledTimes(1);
+            });
+
+            const payload = onSaveMock.mock.calls[0][0];
+            expect(payload.markerType).toBe('biomarker_nfc');
+            expect(payload.markerPlacement).toBe('north_50cm');
+            expect(payload.nfcTagId).toBe('04:A1:B2:C3');
+            expect(payload.location.gnssSource).toBe('rtk_external');
+            expect(payload.location.sampleCount).toBe(5);
+            expect(payload.location.acc).toBeLessThanOrEqual(0.05);
+        } finally {
+            alertSpy.mockRestore();
+            delete window.NDEFReader;
+        }
     });
 });

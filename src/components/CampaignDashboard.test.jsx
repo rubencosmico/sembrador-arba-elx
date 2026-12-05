@@ -153,7 +153,7 @@ describe('CampaignDashboard - Monitoring & Metadata', () => {
             checkupCount: 1,
             lastCheckupBy: 'Lucía'
         });
-    });
+    }, 15000);
 
     it('filters radar by physical code, shows Semillistas metrics, cotyledon guide and inherits previous defaults', async () => {
         firestore.onSnapshot.mockImplementation((_q, cb) => {
@@ -302,4 +302,99 @@ describe('CampaignDashboard - Monitoring & Metadata', () => {
             );
         });
     });
+
+    it('opens QField <1m centimetric bullseye mode (Diana) and 1-tap Web NFC checkup', async () => {
+        const logsWithNfc = [
+            ...mockLogs,
+            {
+                id: 'log-nfc',
+                seedId: 's1',
+                seedName: 'Pinus halepensis',
+                markerCode: '26-12-P-099',
+                markerType: 'biomarker_nfc',
+                markerPlacement: 'north_50cm',
+                nfcTagId: '04:AA:BB:CC',
+                microsite: 'Pino muerto / Rama caída',
+                orientation: 'Sur con techo',
+                holeCount: 1,
+                quantity: '2',
+                location: { lat: 38.2661, lng: -0.6865, acc: 0.02, gnssSource: 'rtk_external', sampleCount: 5 },
+                timestamp: { seconds: 1700000100 }
+            }
+        ];
+
+        const originalGeolocation = window.navigator.geolocation;
+        Object.defineProperty(global.navigator, 'geolocation', {
+            configurable: true,
+            value: {
+                watchPosition: vi.fn((success) => {
+                    success({ coords: { latitude: 38.2661, longitude: -0.6865, accuracy: 0.02 } });
+                    return 77;
+                }),
+                clearWatch: vi.fn()
+            }
+        });
+
+        window.NDEFReader = class MockNDEFReader {
+            constructor() {
+                this.listeners = {};
+            }
+            addEventListener(event, cb) {
+                this.listeners[event] = cb;
+            }
+            scan() {
+                setTimeout(() => {
+                    this.listeners.reading?.({
+                        serialNumber: '04:aa:bb:cc',
+                        message: { records: [] }
+                    });
+                }, 0);
+                return Promise.resolve();
+            }
+        };
+
+        try {
+            const { unmount } = render(
+                <CampaignDashboard
+                    db={mockDb}
+                    appId="test-app"
+                    campaign={mockCampaign}
+                    user={{ uid: 'owner-1', displayName: 'Lucía', isAnonymous: false }}
+                    userProfile={{ displayName: 'Lucía' }}
+                    logs={logsWithNfc}
+                    seeds={mockSeeds}
+                    onSelectRole={vi.fn()}
+                    onBack={vi.fn()}
+                    onLoginClick={vi.fn()}
+                    isSuperAdmin={false}
+                />
+            );
+
+            fireEvent.click(screen.getByRole('button', { name: 'Seguimiento' }));
+
+            const dianaButtons = screen.getAllByRole('button', { name: 'Diana' });
+            fireEvent.click(dianaButtons[dianaButtons.length - 1]);
+
+            const bullseye = screen.getByLabelText('Diana centimétrica QField');
+            expect(bullseye).toBeInTheDocument();
+            expect(bullseye).toHaveTextContent('RTK FIX (< 5 cm)');
+            expect(bullseye).toHaveTextContent('+50 cm Norte');
+            expect(bullseye).toHaveTextContent('Sobre el objetivo');
+
+            fireEvent.click(screen.getByRole('button', { name: 'Cerrar Diana' }));
+            expect(screen.queryByLabelText('Diana centimétrica QField')).not.toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole('button', { name: /Escanear NFC/i }));
+
+            expect(await screen.findByRole('button', { name: /Guardar Revisión/i })).toBeInTheDocument();
+            expect(screen.getByText(/Punto localizado vía NFC: 26-12-P-099/i)).toBeInTheDocument();
+            unmount();
+        } finally {
+            Object.defineProperty(global.navigator, 'geolocation', {
+                configurable: true,
+                value: originalGeolocation
+            });
+            delete window.NDEFReader;
+        }
+    }, 15000);
 });

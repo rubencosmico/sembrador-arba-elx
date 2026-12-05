@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
     Navigation, Sprout, CloudRain, Thermometer, BarChart3,
     Camera, CheckCircle2, MapPin, PlusCircle, Search, X, Tag,
-    Droplets, Upload, AlertTriangle, Shovel
+    Droplets, Upload, AlertTriangle, Shovel, Crosshair, Radio
 } from 'lucide-react';
 import MapView from './MapView';
 import {
@@ -23,6 +23,12 @@ import {
 } from '../utils/hydricBalanceUtils';
 import { MARKER_COLORS } from '../utils/sowingUtils';
 import { formatGpsAccuracy } from '../utils/mapLayers';
+import {
+    classifyGnssQuality,
+    computeRelativeOffsetMeters,
+    MARKER_PLACEMENT_OPTIONS
+} from '../utils/gnssRtkUtils';
+import { findLogByNfcTag, scanNfcTagOnce } from '../utils/webNfcUtils';
 
 const BreakdownBars = ({ title, items }) => {
     const withReviewed = items.filter((item) => item.reviewed > 0);
@@ -76,6 +82,9 @@ const MonitoringRadarView = ({
     const [userGps, setUserGps] = useState(null);
     const [isRadarActive, setIsRadarActive] = useState(false);
     const [gpsError, setGpsError] = useState('');
+    const [stakeoutLog, setStakeoutLog] = useState(null);
+    const [isScanningNfc, setIsScanningNfc] = useState(false);
+    const [nfcFeedback, setNfcFeedback] = useState(null);
     const [climateData, setClimateData] = useState(null);
     const [loadingClimate, setLoadingClimate] = useState(false);
     const [hourlyRawMeteo, setHourlyRawMeteo] = useState(null);
@@ -95,7 +104,7 @@ const MonitoringRadarView = ({
     }, [campaign?.soilTexture]);
 
     const stopRadar = () => {
-        if (watchIdRef.current !== null && 'geolocation' in navigator && typeof navigator.geolocation.clearWatch === 'function') {
+        if (watchIdRef.current !== null && typeof navigator?.geolocation?.clearWatch === 'function') {
             navigator.geolocation.clearWatch(watchIdRef.current);
         }
         watchIdRef.current = null;
@@ -264,6 +273,7 @@ const MonitoringRadarView = ({
             if (!normalizedQuery) return true;
             return [
                 log.markerCode,
+                log.nfcTagId,
                 log.markerColor,
                 log.seedName,
                 log.microsite,
@@ -308,12 +318,53 @@ const MonitoringRadarView = ({
     }, [logs, radarFilter, codeQuery, userGps]);
 
     const singleCodeMatch = codeQuery.trim() && sortedRadarLogs.length === 1 ? sortedRadarLogs[0].log : null;
+    const stakeoutOffset = stakeoutLog && userGps
+        ? computeRelativeOffsetMeters(userGps, stakeoutLog.location)
+        : null;
+    const liveGnssQuality = classifyGnssQuality(userGps?.acc);
 
     const handleCodeInputKeyDown = (e) => {
         if (e.key === 'Enter' && singleCodeMatch) {
             e.preventDefault();
             if (isRealUser) onStartReview(singleCodeMatch);
             else onLoginClick?.();
+        }
+    };
+
+    const handleScanNfcReview = async () => {
+        setIsScanningNfc(true);
+        setNfcFeedback({ type: 'info', message: 'Acerca el móvil a la etiqueta NFC del punto...' });
+        try {
+            const { serialNumber, textRecord } = await scanNfcTagOnce();
+            const matched = findLogByNfcTag(logs, serialNumber) || findLogByNfcTag(logs, textRecord);
+            if (!matched) {
+                setNfcFeedback({
+                    type: 'warn',
+                    message: `Chip NFC leído (${serialNumber}), pero no coincide con ningún golpe registrado.`
+                });
+                return;
+            }
+            setCodeQuery(matched.markerCode || serialNumber);
+            setNfcFeedback({
+                type: 'success',
+                message: `Punto localizado vía NFC: ${matched.markerCode || matched.seedName}`
+            });
+            if (isRealUser) onStartReview(matched);
+            else onLoginClick?.();
+        } catch (err) {
+            setNfcFeedback({
+                type: 'error',
+                message: err?.message || 'Error leyendo etiqueta NFC.'
+            });
+        } finally {
+            setIsScanningNfc(false);
+        }
+    };
+
+    const handleStartStakeout = (log) => {
+        setStakeoutLog(log);
+        if (!isRadarActive) {
+            toggleRadar();
         }
     };
 
@@ -733,6 +784,14 @@ const MonitoringRadarView = ({
                             </button>
                         )}
                     </div>
+                    <button
+                        type="button"
+                        onClick={handleScanNfcReview}
+                        className={`inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-xs font-black uppercase transition-colors shrink-0 ${isScanningNfc ? 'bg-amber-400 text-slate-950' : 'border border-indigo-400/40 bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30'}`}
+                    >
+                        <Radio size={14} className={isScanningNfc ? 'animate-pulse' : ''} />
+                        <span>{isScanningNfc ? 'Leyendo NFC...' : 'Escanear NFC'}</span>
+                    </button>
                     {singleCodeMatch && (
                         <button
                             type="button"
@@ -744,6 +803,123 @@ const MonitoringRadarView = ({
                         </button>
                     )}
                 </div>
+
+                {nfcFeedback && (
+                    <div
+                        className={`rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                            nfcFeedback.type === 'error'
+                                ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+                                : nfcFeedback.type === 'warn'
+                                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                                    : 'border-indigo-400/30 bg-indigo-500/10 text-indigo-200'
+                        }`}
+                    >
+                        {nfcFeedback.message}
+                    </div>
+                )}
+
+                {stakeoutLog && (
+                    <div
+                        aria-label="Diana centimétrica QField"
+                        className="rounded-2xl border border-cyan-500/40 bg-slate-950/90 p-4 space-y-3"
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-cyan-300">
+                                        <Crosshair size={14} />
+                                        Diana Centimétrica QField (&lt; 1 m)
+                                    </span>
+                                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${liveGnssQuality.isRtkFix ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                                        {liveGnssQuality.label}
+                                    </span>
+                                </div>
+                                <p className="mt-1 text-sm font-black uppercase text-white">
+                                    {stakeoutLog.seedName} {stakeoutLog.markerCode ? `· ${stakeoutLog.markerCode}` : ''}
+                                </p>
+                                {stakeoutLog.markerPlacement && (
+                                    <p className="text-[11px] font-semibold text-amber-300">
+                                        Baliza: {MARKER_PLACEMENT_OPTIONS.find((o) => o.id === stakeoutLog.markerPlacement)?.label || stakeoutLog.markerPlacement}
+                                    </p>
+                                )}
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setStakeoutLog(null)}
+                                className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-bold uppercase text-slate-300 hover:bg-white/10"
+                            >
+                                Cerrar Diana
+                            </button>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row items-center gap-4">
+                            <svg
+                                viewBox="0 0 200 200"
+                                className="h-36 w-36 shrink-0"
+                                role="img"
+                                aria-label="Visor de aproximación centimétrica"
+                            >
+                                <circle cx="100" cy="100" r="90" fill="#0f172a" stroke="#334155" strokeWidth="1.5" />
+                                <circle
+                                    cx="100"
+                                    cy="100"
+                                    r="45"
+                                    fill={stakeoutOffset?.inBullseye ? 'rgba(16, 185, 129, 0.16)' : 'rgba(6, 182, 212, 0.08)'}
+                                    stroke={stakeoutOffset?.inBullseye ? '#10b981' : '#06b6d4'}
+                                    strokeWidth="2"
+                                    strokeDasharray="4 3"
+                                />
+                                <circle cx="100" cy="100" r="11" fill="none" stroke="#10b981" strokeWidth="1.5" />
+                                <line x1="100" y1="10" x2="100" y2="190" stroke="#1e293b" strokeWidth="1" />
+                                <line x1="10" y1="100" x2="190" y2="100" stroke="#1e293b" strokeWidth="1" />
+                                <circle cx="100" cy="100" r="3.5" fill="#10b981" />
+                                {stakeoutOffset && (
+                                    <circle
+                                        cx={Math.max(14, Math.min(186, 100 - (stakeoutOffset.dxMeters / 2) * 90))}
+                                        cy={Math.max(14, Math.min(186, 100 + (stakeoutOffset.dyMeters / 2) * 90))}
+                                        r="6"
+                                        fill={stakeoutOffset.onTargetCm ? '#10b981' : '#38bdf8'}
+                                        stroke="#ffffff"
+                                        strokeWidth="2"
+                                    />
+                                )}
+                            </svg>
+
+                            <div className="flex-1 space-y-2 text-center sm:text-left">
+                                {stakeoutOffset ? (
+                                    <>
+                                        <p className={`text-2xl font-black ${stakeoutOffset.inBullseye ? 'text-emerald-400' : 'text-cyan-300'}`}>
+                                            {stakeoutOffset.formattedDistance} {stakeoutOffset.bearingCardinal}
+                                        </p>
+                                        <p className="text-xs font-mono text-slate-300">
+                                            ΔN/S: {Math.round(stakeoutOffset.dyMeters * 100)} cm · ΔE/O: {Math.round(stakeoutOffset.dxMeters * 100)} cm
+                                        </p>
+                                        <p className="text-[11px] font-bold text-slate-400">
+                                            {stakeoutOffset.onTargetCm
+                                                ? 'Sobre el objetivo (≤ 25 cm): revisa el hoyo exacto.'
+                                                : stakeoutOffset.inBullseye
+                                                    ? 'Dentro del anillo de 1 m: sigue la flecha hacia el centro.'
+                                                    : 'Acércate al anillo de 1 m para centrar el hoyo.'}
+                                        </p>
+                                    </>
+                                ) : (
+                                    <p className="text-xs font-semibold text-slate-400">
+                                        Esperando posición GPS en campo para calcular vector centimétrico...
+                                    </p>
+                                )}
+
+                                <button
+                                    type="button"
+                                    onClick={() => (isRealUser ? onStartReview(stakeoutLog) : onLoginClick?.())}
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-black uppercase text-slate-950 hover:bg-emerald-400"
+                                >
+                                    <PlusCircle size={14} />
+                                    <span>Abrir revisión de este punto</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {sortedRadarLogs.map(({ log, distanceMeters, bearing }) => {
@@ -781,6 +957,17 @@ const MonitoringRadarView = ({
                                                     {log.markerCode}
                                                 </span>
                                             )}
+                                            {log.nfcTagId && (
+                                                <span className="inline-flex items-center gap-1 rounded-md border border-indigo-400/30 bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-black text-indigo-300">
+                                                    <Radio size={10} />
+                                                    NFC
+                                                </span>
+                                            )}
+                                            {(log.location?.gnssSource === 'rtk_external' || (typeof log.location?.acc === 'number' && log.location.acc <= 0.05)) && (
+                                                <span className="rounded-md border border-emerald-400/40 bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-black text-emerald-300">
+                                                    RTK
+                                                </span>
+                                            )}
                                             {distanceMeters !== null && (
                                                 <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/20 px-2 py-0.5 font-mono text-[10px] font-black text-blue-300">
                                                     <MapPin size={10} />
@@ -809,14 +996,26 @@ const MonitoringRadarView = ({
                                     </div>
                                 </button>
 
-                                <button
-                                    type="button"
-                                    onClick={() => (isRealUser ? onStartReview(log) : onLoginClick?.())}
-                                    className="flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-[11px] font-black uppercase text-slate-950 transition-all hover:bg-emerald-400 active:scale-95"
-                                >
-                                    <PlusCircle size={14} />
-                                    <span>Revisar</span>
-                                </button>
+                                <div className="flex shrink-0 flex-col gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => (isRealUser ? onStartReview(log) : onLoginClick?.())}
+                                        className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-[11px] font-black uppercase text-slate-950 transition-all hover:bg-emerald-400 active:scale-95"
+                                    >
+                                        <PlusCircle size={14} />
+                                        <span>Revisar</span>
+                                    </button>
+                                    {typeof log.location?.lat === 'number' && typeof log.location?.lng === 'number' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleStartStakeout(log)}
+                                            className="flex items-center justify-center gap-1 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-[10px] font-black uppercase text-cyan-300 transition-colors hover:bg-cyan-500/20"
+                                        >
+                                            <Crosshair size={12} />
+                                            <span>Diana</span>
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         );
                     })}

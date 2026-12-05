@@ -598,3 +598,99 @@ describe('Firestore Security Rules — campaigns P2.2/P2.3', () => {
         );
     });
 });
+
+describe('Firestore Security Rules — logs P2.C', () => {
+    let testEnv;
+
+    beforeAll(async () => {
+        const rules = fs.readFileSync(RULES_PATH, 'utf8');
+        testEnv = await initializeTestEnvironment({
+            projectId: PROJECT_ID,
+            firestore: {
+                host: '127.0.0.1',
+                port: 8088,
+                rules
+            }
+        });
+    });
+
+    beforeEach(async () => {
+        await testEnv.clearFirestore();
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            const adminDb = ctx.firestore();
+            await setDoc(doc(adminDb, campaignDocPath('camp-1')), {
+                name: 'Jornada RTK NFC',
+                status: 'active',
+                visibility: 'public',
+                ownerId: 'owner-1',
+                participants: ['owner-1', 'sower-1', 'reviewer-1'],
+                createdAt: Timestamp.now()
+            });
+        });
+    });
+
+    afterAll(async () => {
+        if (testEnv) {
+            await testEnv.cleanup();
+        }
+    });
+
+    it('allows creating a log with RTK location, markerType, markerPlacement and nfcTagId', async () => {
+        const sowerDb = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            setDoc(doc(sowerDb, logDocPath('log-rtk-1')), {
+                ...makeBaseLog('sower-1'),
+                location: {
+                    lat: 38.2661,
+                    lng: -0.6865,
+                    acc: 0.02,
+                    gnssSource: 'rtk_external',
+                    sampleCount: 6
+                },
+                markerType: 'biomarker_nfc',
+                markerPlacement: 'north_50cm',
+                nfcTagId: '04:A1:B2:C3'
+            })
+        );
+    });
+
+    it('rejects invalid RTK fields, invalid markerType and non-owner changes to nfcTagId', async () => {
+        const sowerDb = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+        const reviewerDb = testEnv.authenticatedContext('reviewer-1', REAL_USER_CLAIMS).firestore();
+
+        await assertFails(
+            setDoc(doc(sowerDb, logDocPath('log-bad-source')), {
+                ...makeBaseLog('sower-1'),
+                location: { lat: 38.2661, lng: -0.6865, acc: 0.02, gnssSource: 'satellite_fake' }
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(sowerDb, logDocPath('log-bad-samples')), {
+                ...makeBaseLog('sower-1'),
+                location: { lat: 38.2661, lng: -0.6865, acc: 0.02, sampleCount: 150 }
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(sowerDb, logDocPath('log-bad-marker-type')), {
+                ...makeBaseLog('sower-1'),
+                markerType: 'marcador_inventado_de_oro'
+            })
+        );
+
+        await assertSucceeds(
+            setDoc(doc(sowerDb, logDocPath('log-nfc-protected')), {
+                ...makeBaseLog('sower-1'),
+                markerType: 'biomarker_nfc',
+                nfcTagId: '04:A1:B2:C3'
+            })
+        );
+
+        await assertFails(
+            updateDoc(doc(reviewerDb, logDocPath('log-nfc-protected')), {
+                nfcTagId: '99:99:99:99'
+            })
+        );
+    });
+});
