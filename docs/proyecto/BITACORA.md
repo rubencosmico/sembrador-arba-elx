@@ -1,9 +1,9 @@
 # Bitácora Técnica del Proyecto
 
-## [2026-12-05] — Implementación Completa Etapa 4 (`P0`–`P2`), Emulador Local de Reglas, Manual y Actualización GCS (`feature/semillistas-knowledge-base`)
+## [2026-12-05] — Implementación Completa Etapa 4 (`P0`–`P2`), Emulador Local de Reglas, Manual, Actualización GCS y Paso a Producción (`main`)
 
 ### Resumen de la Sesión
-Se completó íntegramente en la rama `feature/semillistas-knowledge-base` toda la hoja de ruta técnica de Semillistas × ARBA Elx (`P0.1`–`P0.3`, `P1.1`–`P1.2`, `P2.A`–`P2.C`), junto con el entorno local del **emulador de Firestore + suite `@firebase/rules-unit-testing`**, la actualización de [manual_sembrador.md](file:///home/ruben/dev/sembrador-arba-elx/doc/manual_sembrador.md), la actualización de `@google-cloud/storage` (`7.18.0` → `7.22.0`) y el push inicial a `origin/feature/semillistas-knowledge-base` para despliegue Preview en Vercel. `main` y Firebase producción (`arba-elx-siembra`) se mantienen intactos a la espera de re-autenticar Firebase CLI (`firebase login --reauth`) y desplegar `firestore.rules`.
+Se completó íntegramente en `feature/semillistas-knowledge-base` toda la hoja de ruta técnica de Semillistas × ARBA Elx (`P0.1`–`P0.3`, `P1.1`–`P1.2`, `P2.A`–`P2.C`), junto con el entorno local del **emulador de Firestore + suite `@firebase/rules-unit-testing`**, la actualización de [manual_sembrador.md](file:///home/ruben/dev/sembrador-arba-elx/doc/manual_sembrador.md) y la actualización de `@google-cloud/storage` (`7.18.0` → `7.22.0`). Tras re-autenticar Firebase CLI, se confirmó el despliegue de `firestore.rules` en `arba-elx-siembra`, se fusionó en `main` (`d20eba6`), se verificó Vercel Production sirviendo `/assets/index-BD8-YTbC.js` en `https://sembrador-arba-elx.vercel.app` y se eliminó la rama temporal `feature/semillistas-knowledge-base` en local y remoto.
 
 ### Cambios Implementados
 - **Manual de Usuario (`c8f7eba`, `c7c702e`) — [manual_sembrador.md](file:///home/ruben/dev/sembrador-arba-elx/doc/manual_sembrador.md):**
@@ -27,6 +27,9 @@ Se completó íntegramente en la rama `feature/semillistas-knowledge-base` toda 
 - `npm run test:rules` (emulador local `demo-arba-elx`): **1/1 archivo, 21/21 tests en verde**, **`0` apariciones** de `maximum of 1000 expressions`.
 - `npm run test:run`: **18/18 archivos de test, 68/68 tests en verde**.
 - `npm run build`: **1575 módulos transformados, PWA generada en `dist/`**.
+- Despliegue Firebase (`firebase deploy --only firestore:rules --project arba-elx-siembra --non-interactive`): `compiled successfully` y `released rules firestore.rules to cloud.firestore`.
+- Despliegue Vercel Production (`https://sembrador-arba-elx.vercel.app/`): sirviendo el bundle `index-BD8-YTbC.js` idéntico al `dist/index.html` local.
+- Limpieza Git: rama temporal `feature/semillistas-knowledge-base` eliminada en local y en `origin`.
 
 ---
 

@@ -75,7 +75,7 @@
 
 ---
 
-## Etapa 4: Base de Conocimiento Semillistas × ARBA Elx y Evolución Científica/RTK (COMPLETADA EN RAMA — PENDIENTE DESPLIEGUE REGLAS Y MERGE A `main`)
+## Etapa 4: Base de Conocimiento Semillistas × ARBA Elx y Evolución Científica/RTK (COMPLETADA EN `main`)
 
 ### Fase 1: Base de Conocimiento Científica, de Campo y Tecnología (COMPLETADA)
 - [x] **Paquete 1 — Asociación Semillistas (`docs/conocimiento/semillistas/`):** Procesados e integrados 2 manuales técnicos (176 pp.: *Manual de buenas prácticas de Quercus* 2024 y *Mejoramiento de la germinación* 2025/2026) + 25 sesiones grabadas (~52 h) de las 4 listas de reproducción (S2S Nv1, Nv2, Nv3 y EURENI 2026), incluyendo el feedback real en campo de ARBA Elx y el catálogo maestro de especies.
@@ -92,12 +92,12 @@
 - [x] **P1.2 — Trazabilidad de Lotes, Priming y Caducidades (`CampaignManager.jsx`):** Tipo de tratamiento (`C`, `HP`, `SMP`, `Pregerminada`), `%mcfw`, envase (caja hermética / PEbd), alertas de caducidad de priming (60 d) y choque térmico en pregerminación (EURENI 2026).
 - [x] **P2 — Calculadoras SeedLab, Experimento A/B (`N ≥ 50`), RTK + Diana `< 1 m` (QField) y Web NFC (`NTAG213`):** Integrar indicador `RTK FIX (< 5 cm)` + *averaging* 5 s vía Android Mock Locations (ERVA/IGN), vista diana `< 1 m`, escaneo Web NFC 1-toque sobre conos Pikolinos, calculadoras `%MC` FW/DW + microondas 2026 y exportación 1-clic a plantilla Semillistas + dossier de financiación.
 
-### Fase 4: Documentación de Campo y Paso a Producción (EN CURSO)
+### Fase 4: Documentación de Campo y Paso a Producción (COMPLETADA)
 - [x] Actualizar `doc/manual_sembrador.md` con todas las funciones `P0`–`P2`, RTK y Web NFC, y subir `feature/semillistas-knowledge-base` a `origin` para Vercel Preview.
-- [ ] Re-autenticar Firebase CLI (`firebase login --reauth`) y desplegar `firestore.rules` en `arba-elx-siembra`.
-- [ ] Validar despliegue en Vercel Preview y hacer merge de `feature/semillistas-knowledge-base` en `main`.
+- [x] Re-autenticar Firebase CLI (`firebase login --reauth`) y desplegar `firestore.rules` en `arba-elx-siembra` (`rules file firestore.rules compiled successfully` / `released rules firestore.rules to cloud.firestore`).
+- [x] Validar despliegue en Vercel, hacer merge de `feature/semillistas-knowledge-base` en `main` (`d20eba6`) y eliminar la rama temporal local y remota (`index-BD8-YTbC.js` activo en `https://sembrador-arba-elx.vercel.app`).
 
 ---
 
-## Etapa 5: Mantenimiento Técnico Adicional (COMPLETADA EN RAMA — MONITOREO GCP OPCIONAL)
+## Etapa 5: Mantenimiento Técnico Adicional (COMPLETADA EN `main` — MONITOREO GCP OPCIONAL)
 - [x] **Revisión de SDKs de Cloud Storage (`TODO.md`):** Actualizado `@google-cloud/storage` (`7.18.0` → **`7.22.0`** `>= 7.19.0`) y `firebase-admin` (`13.6.0` → **`13.10.0`**) en `package-lock.json` (`scripts/` no ejecuta subidas server-side a GCS; las subidas de fotos en navegador usan `firebase@^12.7.0`). *Queda solo verificación manual opcional en Cloud Monitoring (`storage.googleapis.com/api/object_checksummed_write_count`).*
