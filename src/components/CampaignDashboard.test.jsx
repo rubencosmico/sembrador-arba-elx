@@ -234,5 +234,72 @@ describe('CampaignDashboard - Monitoring & Metadata', () => {
             weeded15cm: true,
             causes: ['rabbit']
         });
+    }, 15000);
+
+    it('renders Botón Rojo hourly hydric balance metrics and saves a soil probe via updateDoc', async () => {
+        const todayIso = new Date().toISOString().slice(0, 10);
+        vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                daily: {
+                    precipitation_sum: [52],
+                    temperature_2m_max: [16.5]
+                },
+                hourly: {
+                    time: [
+                        `${todayIso}T06:00`,
+                        `${todayIso}T07:00`,
+                        `${todayIso}T08:00`,
+                        `${todayIso}T09:00`,
+                        `${todayIso}T10:00`,
+                        `${todayIso}T11:00`
+                    ],
+                    precipitation: [12, 8, 8, 8, 8, 8],
+                    temperature_2m: [14, 14, 15, 15, 16, 16]
+                }
+            })
+        });
+
+        render(
+            <CampaignDashboard
+                db={mockDb}
+                appId="test-app"
+                campaign={{ ...mockCampaign, soilTexture: 'arenoso', altitudeMeters: 150, soilProbes: [] }}
+                user={{ uid: 'owner-1', displayName: 'Lucía', isAnonymous: false }}
+                userProfile={{ displayName: 'Lucía' }}
+                logs={mockLogs}
+                seeds={mockSeeds}
+                onSelectRole={vi.fn()}
+                onBack={vi.fn()}
+                onLoginClick={vi.fn()}
+                isSuperAdmin={false}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Seguimiento' }));
+
+        expect(await screen.findByText('Inteligencia Hídrica · Semáforo Botón Rojo')).toBeInTheDocument();
+        expect(await screen.findByText('49 mm')).toBeInTheDocument();
+        expect(screen.getByText('49 cm')).toBeInTheDocument();
+        expect(screen.getByText('Escorrentía: 3 mm')).toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText('Profundidad frente húmedo (cm)'), { target: { value: '52' } });
+        fireEvent.change(screen.getByLabelText('Notas de cata'), { target: { value: 'Barbasena surco' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar Cata' }));
+
+        await waitFor(() => {
+            expect(firestore.updateDoc).toHaveBeenCalledWith(
+                'artifacts/test-app/public/data/campaigns/camp-1',
+                expect.objectContaining({
+                    soilProbes: [
+                        expect.objectContaining({
+                            wetDepthCm: 52,
+                            notes: 'Barbasena surco',
+                            recordedBy: 'Lucía'
+                        })
+                    ]
+                })
+            );
+        });
     });
 });

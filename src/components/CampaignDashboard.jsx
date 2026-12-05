@@ -147,6 +147,26 @@ const CampaignDashboard = ({
         return checkups.filter((c) => c.logId === selectedLog.id);
     }, [checkups, selectedLog]);
 
+    const handleUpdateCheckup = null;
+
+    const handleAddSoilProbe = async (probe) => {
+        if (!canManage || !db || !appId || !campaign?.id) return;
+        const existingProbes = Array.isArray(campaign.soilProbes) ? campaign.soilProbes : [];
+        const nextEntry = {
+            id: probe.id || `probe_${Date.now()}`,
+            date: probe.date,
+            wetDepthCm: Number(probe.wetDepthCm),
+            surfaceState: probe.surfaceState || 'humedo',
+            notes: String(probe.notes || '').trim(),
+            recordedBy: userProfile?.displayName || user?.displayName || 'Coordinador'
+        };
+        const nextProbes = [nextEntry, ...existingProbes].slice(0, 50);
+        await updateDoc(
+            doc(db, 'artifacts', appId, 'public', 'data', 'campaigns', campaign.id),
+            { soilProbes: nextProbes }
+        );
+    };
+
     const handleSaveCheckup = async (formData) => {
         if (!reviewingLog || !db || !appId || !isRealUser) return;
         setIsSavingCheckup(true);
@@ -548,6 +568,8 @@ const CampaignDashboard = ({
                             logs={filteredLogs}
                             seeds={seeds}
                             checkups={checkups}
+                            canManage={canManage}
+                            onAddSoilProbe={handleAddSoilProbe}
                             onSelectLog={(log) => setSelectedLog(log)}
                             onStartReview={(log) => {
                                 if (!isRealUser) {

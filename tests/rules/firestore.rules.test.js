@@ -355,3 +355,74 @@ describe('Firestore Security Rules — checkups P0.3', () => {
         );
     });
 });
+
+describe('Firestore Security Rules — campaigns P1.1', () => {
+    let testEnv;
+
+    beforeAll(async () => {
+        const rules = fs.readFileSync(RULES_PATH, 'utf8');
+        testEnv = await initializeTestEnvironment({
+            projectId: PROJECT_ID,
+            firestore: {
+                host: '127.0.0.1',
+                port: 8088,
+                rules
+            }
+        });
+    });
+
+    beforeEach(async () => {
+        await testEnv.clearFirestore();
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), campaignDocPath('camp-hydric')), {
+                name: 'Barranco Barbasena',
+                status: 'active',
+                visibility: 'public',
+                ownerId: 'owner-1',
+                participants: ['owner-1'],
+                createdAt: Timestamp.now()
+            });
+        });
+    });
+
+    afterAll(async () => {
+        if (testEnv) {
+            await testEnv.cleanup();
+        }
+    });
+
+    it('allows campaign owner to update soilTexture, altitudeMeters and soilProbes', async () => {
+        const ownerDb = testEnv.authenticatedContext('owner-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            updateDoc(doc(ownerDb, campaignDocPath('camp-hydric')), {
+                soilTexture: 'arenoso',
+                altitudeMeters: 150,
+                soilProbes: [
+                    {
+                        id: 'probe-1',
+                        date: '2026-11-12',
+                        wetDepthCm: 48,
+                        surfaceState: 'humedo',
+                        notes: 'Cata azada Barbasena'
+                    }
+                ]
+            })
+        );
+    });
+
+    it('rejects invalid soilTexture or out-of-range altitudeMeters', async () => {
+        const ownerDb = testEnv.authenticatedContext('owner-1', REAL_USER_CLAIMS).firestore();
+
+        await assertFails(
+            updateDoc(doc(ownerDb, campaignDocPath('camp-hydric')), {
+                soilTexture: 'turba_invalida'
+            })
+        );
+
+        await assertFails(
+            updateDoc(doc(ownerDb, campaignDocPath('camp-hydric')), {
+                altitudeMeters: 5000
+            })
+        );
+    });
+});

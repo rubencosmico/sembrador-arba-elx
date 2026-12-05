@@ -66,6 +66,9 @@ service cloud.firestore {
     //   - organizationName: string | null (optional, <= 150 chars)
     //   - locationName: string | null (optional, <= 150 chars)
     //   - biome: string | null (optional, <= 100 chars)
+    //   - soilTexture: string | null (optional, 'arenoso' | 'francoarenoso' | 'franco' | 'francoarcilloso')
+    //   - altitudeMeters: number | null (optional, 0..4000)
+    //   - soilProbes: list | null (optional, <= 50 items)
     //   - createdAt: timestamp (optional on legacy, required on create; immutable)
     //
     // Collection: artifacts/{appId}/public/data/seeds/{seedId}
@@ -405,10 +408,14 @@ service cloud.firestore {
       let orgName = data.get('organizationName', null);
       let locName = data.get('locationName', null);
       let biome = data.get('biome', null);
+      let soilTexture = data.get('soilTexture', null);
+      let altitudeMeters = data.get('altitudeMeters', null);
+      let soilProbes = data.get('soilProbes', null);
       return data.keys().hasOnly([
                'name', 'description', 'createdAt', 'status', 'visibility',
                'ownerId', 'coordinators', 'participants', 'coordinates',
-               'organizationName', 'locationName', 'biome'
+               'organizationName', 'locationName', 'biome',
+               'soilTexture', 'altitudeMeters', 'soilProbes'
              ]) &&
              data.keys().hasAll(['name', 'status']) &&
              data.name is string && data.name.size() <= 200 &&
@@ -422,6 +429,9 @@ service cloud.firestore {
              (orgName == null || (orgName is string && orgName.size() <= 150)) &&
              (locName == null || (locName is string && locName.size() <= 150)) &&
              (biome == null || (biome is string && biome.size() <= 100)) &&
+             soilTexture in [null, 'arenoso', 'francoarenoso', 'franco', 'francoarcilloso'] &&
+             (altitudeMeters == null || (altitudeMeters is number && altitudeMeters >= 0 && altitudeMeters <= 4000)) &&
+             (soilProbes == null || (soilProbes is list && soilProbes.size() <= 50)) &&
              (!('createdAt' in data) || data.createdAt is timestamp);
     }
 

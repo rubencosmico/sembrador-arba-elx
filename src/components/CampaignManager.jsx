@@ -16,6 +16,7 @@ import { compressImage } from '../utils/imageUtils';
 import { filterAndSortLogs } from '../utils/logUtils';
 import { generateLogCSV, generateLogGeoJSON } from '../utils/csvUtils';
 import { BIOME_OPTIONS } from '../utils/monitoringUtils';
+import { SOIL_TEXTURES } from '../utils/hydricBalanceUtils';
 import { mergeProtocolsWithCommunity } from '../utils/seedProtocolsCatalog';
 import MapView from './MapView';
 import Breadcrumbs from './Breadcrumbs';
@@ -594,6 +595,37 @@ const CampaignManager = ({
                                                         <option key={b} value={b}>{b}</option>
                                                     ))}
                                                 </select>
+                                            </div>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                <div className="space-y-2">
+                                                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Textura de Suelo (Balance Hídrico)</label>
+                                                    <select
+                                                        aria-label="Textura de suelo"
+                                                        className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-4 text-sm font-bold focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all"
+                                                        value={camp?.soilTexture || ''}
+                                                        onChange={(e) => handleUpdateCampaign(camp.id, { soilTexture: e.target.value || null })}
+                                                    >
+                                                        <option value="">Arenoso (por defecto)</option>
+                                                        {SOIL_TEXTURES.map((tex) => (
+                                                            <option key={tex.id} value={tex.id}>{tex.label}</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="space-y-2">
+                                                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Altitud aproximada (m)</label>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        max="4000"
+                                                        aria-label="Altitud aproximada (m)"
+                                                        placeholder="150"
+                                                        className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-4 text-sm font-bold focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all"
+                                                        value={camp?.altitudeMeters ?? ''}
+                                                        onChange={(e) => handleUpdateCampaign(camp.id, {
+                                                            altitudeMeters: e.target.value === '' ? null : Number(e.target.value)
+                                                        })}
+                                                    />
+                                                </div>
                                             </div>
                                         </div>
 

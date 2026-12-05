@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
     Navigation, Sprout, CloudRain, Thermometer, BarChart3,
-    Camera, CheckCircle2, MapPin, PlusCircle, Search, X, Tag
+    Camera, CheckCircle2, MapPin, PlusCircle, Search, X, Tag,
+    Droplets, Upload, AlertTriangle, Shovel
 } from 'lucide-react';
 import MapView from './MapView';
 import {
@@ -13,6 +14,13 @@ import {
     computeMonitoringStats,
     fetchPostSowingRainfall
 } from '../utils/monitoringUtils';
+import {
+    SOIL_TEXTURES,
+    SOIL_PROBE_SURFACE_STATES,
+    computeHourlyHydricBalance,
+    parseMeteoCsv,
+    fetchHourlyHydricBalance
+} from '../utils/hydricBalanceUtils';
 import { MARKER_COLORS } from '../utils/sowingUtils';
 import { formatGpsAccuracy } from '../utils/mapLayers';
 
@@ -56,6 +64,8 @@ const MonitoringRadarView = ({
     logs = [],
     seeds = [],
     checkups = [],
+    canManage = false,
+    onAddSoilProbe = null,
     onSelectLog,
     onStartReview,
     isRealUser,
@@ -68,7 +78,21 @@ const MonitoringRadarView = ({
     const [gpsError, setGpsError] = useState('');
     const [climateData, setClimateData] = useState(null);
     const [loadingClimate, setLoadingClimate] = useState(false);
+    const [hourlyRawMeteo, setHourlyRawMeteo] = useState(null);
+    const [csvMeteoLabel, setCsvMeteoLabel] = useState('');
+    const [soilTextureOverride, setSoilTextureOverride] = useState(campaign?.soilTexture || 'arenoso');
+    const [probeDate, setProbeDate] = useState(() => new Date().toISOString().slice(0, 10));
+    const [probeDepthCm, setProbeDepthCm] = useState('');
+    const [probeSurfaceState, setProbeSurfaceState] = useState('humedo');
+    const [probeNotes, setProbeNotes] = useState('');
+    const [isSavingProbe, setIsSavingProbe] = useState(false);
     const watchIdRef = useRef(null);
+
+    useEffect(() => {
+        if (campaign?.soilTexture) {
+            setSoilTextureOverride(campaign.soilTexture);
+        }
+    }, [campaign?.soilTexture]);
 
     const stopRadar = () => {
         if (watchIdRef.current !== null && 'geolocation' in navigator && typeof navigator.geolocation.clearWatch === 'function') {
@@ -156,6 +180,8 @@ const MonitoringRadarView = ({
         return { lat: centerLat, lng: centerLng, startDateIso, endDateIso };
     }, [logs, campaign?.coordinates?.lat, campaign?.coordinates?.lng, campaign?.createdAt?.seconds]);
 
+    const [fetchedHydricBalance, setFetchedHydricBalance] = useState(null);
+
     useEffect(() => {
         let isMounted = true;
         if (climateQuery.lat == null || climateQuery.lng == null) return;
@@ -167,10 +193,65 @@ const MonitoringRadarView = ({
             setLoadingClimate(false);
         });
 
+        fetchHourlyHydricBalance({
+            ...climateQuery,
+            soilTexture: soilTextureOverride,
+            altitudeMeters: campaign?.altitudeMeters ?? 150,
+            soilProbes: campaign?.soilProbes || []
+        }).then((res) => {
+            if (!isMounted) return;
+            setFetchedHydricBalance(res);
+        });
+
         return () => {
             isMounted = false;
         };
-    }, [climateQuery]);
+    }, [climateQuery, soilTextureOverride, campaign?.altitudeMeters, campaign?.soilProbes]);
+
+    const hydricBalance = useMemo(() => {
+        if (hourlyRawMeteo) {
+            return computeHourlyHydricBalance({
+                ...hourlyRawMeteo,
+                soilTexture: soilTextureOverride,
+                altitudeMeters: campaign?.altitudeMeters ?? 150,
+                soilProbes: campaign?.soilProbes || []
+            });
+        }
+        return fetchedHydricBalance;
+    }, [hourlyRawMeteo, fetchedHydricBalance, soilTextureOverride, campaign?.altitudeMeters, campaign?.soilProbes]);
+
+    const handleMeteoCsvUpload = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            const text = await file.text();
+            const parsed = parseMeteoCsv(text);
+            if (parsed.hourlyTimes.length > 0) {
+                setHourlyRawMeteo(parsed);
+                setCsvMeteoLabel(file.name);
+            }
+        } catch (err) {
+            console.error('Error parsing Meteo CSV', err);
+        }
+    };
+
+    const handleSubmitSoilProbe = async (e) => {
+        e.preventDefault();
+        if (!onAddSoilProbe || probeDepthCm === '') return;
+        setIsSavingProbe(true);
+        try {
+            await onAddSoilProbe({
+                date: probeDate,
+                wetDepthCm: Number(probeDepthCm),
+                surfaceState: probeSurfaceState,
+                notes: probeNotes
+            });
+            setProbeDepthCm('');
+            setProbeNotes('');
+        } finally {
+            setIsSavingProbe(false);
+        }
+    };
 
     const sortedRadarLogs = useMemo(() => {
         const normalizedQuery = codeQuery.trim().toLowerCase();
@@ -290,6 +371,201 @@ const MonitoringRadarView = ({
                         </div>
                     ) : (
                         <p className="mt-2 text-xs text-slate-400">Sin datos climáticos disponibles</p>
+                    )}
+                </div>
+            </div>
+
+            {/* Inteligencia Hídrica · Semáforo Botón Rojo y Catas de Suelo */}
+            <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                        <div className="rounded-xl bg-blue-500/15 p-2 text-blue-400">
+                            <Droplets size={18} />
+                        </div>
+                        <div>
+                            <h4 className="text-sm font-black uppercase text-white">
+                                Inteligencia Hídrica · Semáforo Botón Rojo
+                            </h4>
+                            <p className="text-[11px] text-slate-400">
+                                Balance horario con escorrentía y calibración por cata de azada
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <select
+                            aria-label="Textura para balance hídrico"
+                            value={soilTextureOverride}
+                            onChange={(e) => setSoilTextureOverride(e.target.value)}
+                            className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-200 outline-none focus:border-blue-400"
+                        >
+                            {SOIL_TEXTURES.map((tex) => (
+                                <option key={tex.id} value={tex.id}>
+                                    {tex.label}
+                                </option>
+                            ))}
+                        </select>
+
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-black uppercase text-blue-300 hover:bg-blue-500/20">
+                            <Upload size={13} />
+                            <span>{csvMeteoLabel ? `CSV: ${csvMeteoLabel}` : 'Importar CSV MeteoElx'}</span>
+                            <input
+                                type="file"
+                                accept=".csv,.txt"
+                                className="hidden"
+                                onChange={handleMeteoCsvUpload}
+                            />
+                        </label>
+                    </div>
+                </div>
+
+                {hydricBalance ? (
+                    <div className="space-y-3">
+                        <div className={`rounded-2xl border p-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between ${hydricBalance.redButton.status === 'green'
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                            : hydricBalance.redButton.status === 'red'
+                                ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+                                : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                            }`}
+                        >
+                            <div>
+                                <span className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase ${hydricBalance.redButton.status === 'green'
+                                    ? 'bg-emerald-500 text-slate-950'
+                                    : hydricBalance.redButton.status === 'red'
+                                        ? 'bg-rose-500 text-white'
+                                        : 'bg-amber-400 text-slate-950'
+                                    }`}
+                                >
+                                    {hydricBalance.redButton.label}
+                                </span>
+                                <p className="mt-1.5 text-sm font-black text-white">{hydricBalance.redButton.headline}</p>
+                                <p className="text-xs opacity-90">{hydricBalance.redButton.recommendation}</p>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
+                            <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-3">
+                                <p className="text-[10px] font-black uppercase text-slate-400">Lluvia Efectiva</p>
+                                <p className="mt-0.5 text-lg font-black text-white">{hydricBalance.effectiveRainMm} mm</p>
+                                <p className="text-[10px] text-slate-400">Escorrentía: {hydricBalance.runoffLossMm} mm</p>
+                            </div>
+                            <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-3">
+                                <p className="text-[10px] font-black uppercase text-slate-400">Frente Húmedo</p>
+                                <p className="mt-0.5 text-lg font-black text-emerald-300">{hydricBalance.calibratedDepthCm} cm</p>
+                                <p className="text-[10px] text-slate-400">
+                                    {hydricBalance.flags.calibratedByProbe
+                                        ? 'Calibrado por cata real'
+                                        : 'Obj. 40–50 cm · Quercus 80+'}
+                                </p>
+                            </div>
+                            <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-3">
+                                <p className="text-[10px] font-black uppercase text-slate-400">Post-Lluvia Útil</p>
+                                <p className="mt-0.5 text-lg font-black text-white">
+                                    {hydricBalance.daysSinceLastEffectiveRain !== null
+                                        ? `${hydricBalance.daysSinceLastEffectiveRain} d`
+                                        : '--'}
+                                </p>
+                                <p className="text-[10px] text-slate-400">
+                                    {hydricBalance.flags.sandyDryingAlert
+                                        ? 'Alerta desecación superficial'
+                                        : `Umbral ${hydricBalance.soil.dryingDaysWarning} días`}
+                                </p>
+                            </div>
+                            <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-3">
+                                <p className="text-[10px] font-black uppercase text-slate-400">Descartadas</p>
+                                <p className="mt-0.5 text-lg font-black text-white">
+                                    {Number((hydricBalance.lightRainIgnoredMm + hydricBalance.septemberIgnoredMm).toFixed(1))} mm
+                                </p>
+                                <p className="text-[10px] text-slate-400">
+                                    {hydricBalance.flags.septemberWarning ? 'Incl. lluvias septiembre' : 'Lluvias < 5 mm/d'}
+                                </p>
+                            </div>
+                        </div>
+
+                        {hydricBalance.flags.sandyDryingAlert && (
+                            <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-200">
+                                <AlertTriangle size={14} className="shrink-0 text-amber-400" />
+                                <span>Ventana arenosa avanzando: valorar sustrato húmedo o semilla seca.</span>
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <p className="text-xs text-slate-400">
+                        Sin serie horaria disponible aún; importa un CSV de MeteoElx o espera la consulta horaria.
+                    </p>
+                )}
+
+                {/* Catas de Suelo */}
+                <div className="border-t border-white/10 pt-3 space-y-3">
+                    <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                            <Shovel size={12} className="text-emerald-400" />
+                            Catas de Suelo ({Array.isArray(campaign?.soilProbes) ? campaign.soilProbes.length : 0})
+                        </span>
+                    </div>
+
+                    {Array.isArray(campaign?.soilProbes) && campaign.soilProbes.length > 0 && (
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {campaign.soilProbes.slice(0, 4).map((probe, idx) => (
+                                <div key={probe.id || idx} className="rounded-xl border border-white/10 bg-slate-900/70 px-3 py-2 text-xs">
+                                    <div className="flex items-center justify-between font-bold text-white">
+                                        <span>{probe.date}</span>
+                                        <span className="text-emerald-300">{probe.wetDepthCm} cm húmedos</span>
+                                    </div>
+                                    <p className="text-[11px] text-slate-400">
+                                        {SOIL_PROBE_SURFACE_STATES.find((s) => s.id === probe.surfaceState)?.label || probe.surfaceState}
+                                        {probe.notes ? ` · ${probe.notes}` : ''}
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {canManage && onAddSoilProbe && (
+                        <form onSubmit={handleSubmitSoilProbe} className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+                            <input
+                                type="date"
+                                aria-label="Fecha cata de suelo"
+                                value={probeDate}
+                                onChange={(e) => setProbeDate(e.target.value)}
+                                className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-xs font-bold text-white outline-none focus:border-emerald-500"
+                            />
+                            <input
+                                type="number"
+                                min="0"
+                                max="200"
+                                aria-label="Profundidad frente húmedo (cm)"
+                                placeholder="Prof. húmeda (cm)"
+                                value={probeDepthCm}
+                                onChange={(e) => setProbeDepthCm(e.target.value)}
+                                className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-xs font-bold text-white outline-none focus:border-emerald-500"
+                            />
+                            <select
+                                aria-label="Estado 2 cm superficiales"
+                                value={probeSurfaceState}
+                                onChange={(e) => setProbeSurfaceState(e.target.value)}
+                                className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-xs font-bold text-white outline-none focus:border-emerald-500"
+                            >
+                                {SOIL_PROBE_SURFACE_STATES.map((st) => (
+                                    <option key={st.id} value={st.id}>{st.label}</option>
+                                ))}
+                            </select>
+                            <input
+                                type="text"
+                                aria-label="Notas de cata"
+                                placeholder="Notas cata (ej. Barbasena)"
+                                value={probeNotes}
+                                onChange={(e) => setProbeNotes(e.target.value)}
+                                className="rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                            />
+                            <button
+                                type="submit"
+                                disabled={isSavingProbe || probeDepthCm === ''}
+                                className="rounded-xl bg-emerald-500 px-3 py-2 text-xs font-black uppercase text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
+                            >
+                                {isSavingProbe ? 'Guardando...' : 'Registrar Cata'}
+                            </button>
+                        </form>
                     )}
                 </div>
             </div>
