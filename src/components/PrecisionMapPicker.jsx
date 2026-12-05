@@ -160,6 +160,7 @@ const PrecisionMapPicker = ({
                         >
                             <Popup>
                                 <div className="text-xs font-bold text-slate-800">
+                                    {log.markerCode ? `[${log.markerCode}] ` : ''}
                                     {log.seedName || log.species || 'Siembra'}
                                     {log.holeCount ? ` · ${log.holeCount} golpes` : ''}
                                 </div>

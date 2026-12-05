@@ -4,6 +4,9 @@ import {
     formatDistanceMeters,
     calculateBearingCardinal,
     computeMonitoringStats,
+    computeSemillistasMetrics,
+    getNextCheckupPhase,
+    extractInheritedCheckupDefaults,
     fetchPostSowingRainfall
 } from './monitoringUtils';
 
@@ -105,6 +108,49 @@ describe('monitoringUtils', () => {
             maxTempC: 21.4,
             startDateIso: '2026-01-01',
             endDateIso: '2026-01-04'
+        });
+    });
+
+    it('computes Semillistas T1 emergence, Supervivencia 1, Supervivencia 2 and Quercus flow without T1', () => {
+        const logs = [
+            { id: 'l-pine', seedName: 'Pinus halepensis', holeCount: 1, quantity: '4' },
+            { id: 'l-quercus', seedName: 'Quercus ilex', holeCount: 2, quantity: '1' }
+        ];
+        const checkups = [
+            { id: 'c1', logId: 'l-pine', phase: 'T1', status: 'alive', survivingCount: 2, sunlightSpringPct: 75, weedCompetition: 1, timestamp: { seconds: 100 } },
+            { id: 'c2', logId: 'l-pine', phase: 'T2', status: 'alive', survivingCount: 1, deadCount: 1, timestamp: { seconds: 200 } },
+            { id: 'c3', logId: 'l-quercus', phase: 'T2', status: 'alive', survivingCount: 1, halfAliveCount: 1, deadCount: 0, timestamp: { seconds: 300 } }
+        ];
+
+        const metrics = computeSemillistasMetrics(logs, checkups);
+        expect(metrics.totalT1SownSeeds).toBe(6);
+        expect(metrics.totalT1Emerged).toBe(4);
+        expect(metrics.emergenceSeedPct).toBe(67);
+        expect(metrics.emergenceHolePct).toBe(100);
+        expect(metrics.quercusEstimatedLogs).toBe(1);
+        expect(metrics.totalT2Alive).toBe(2);
+        expect(metrics.totalT2HalfAlive).toBe(1);
+        expect(metrics.survival1Pct).toBe(33);
+        expect(metrics.s2BaselineCount).toBe(4);
+        expect(metrics.s2AliveCount).toBe(2);
+        expect(metrics.survival2Pct).toBe(50);
+
+        const fullStats = computeMonitoringStats(logs, [], checkups);
+        expect(fullStats.semillistas.survival2Pct).toBe(50);
+    });
+
+    it('suggests next checkup phase and extracts inherited sunlight & weed defaults', () => {
+        expect(getNextCheckupPhase([])).toBe('T1');
+        const prev = [
+            { phase: 'T1', sunlightSpringPct: 75, weedCompetition: 2, timestamp: { seconds: 100 } },
+            { phase: 'T2', sunlightSummerPct: 50, weedCompetition: 1, timestamp: { seconds: 200 } }
+        ];
+        expect(getNextCheckupPhase(prev)).toBe('T3');
+        expect(extractInheritedCheckupDefaults(prev)).toEqual({
+            sunlightSpringPct: 75,
+            sunlightSummerPct: 50,
+            weedCompetition: 1,
+            inheritedFromPhase: 'T2'
         });
     });
 });

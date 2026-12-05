@@ -10,6 +10,7 @@
         "test": "vitest",
         "test:run": "vitest run",
         "test:watch": "vitest",
+        "test:rules": "PATH=\"$HOME/.local/jre-21/bin:$PATH\" NO_PROXY=\"127.0.0.1,localhost\" no_proxy=\"127.0.0.1,localhost\" NODE_OPTIONS=\"--dns-result-order=ipv4first\" firebase emulators:exec --only firestore --project demo-arba-elx \"vitest run --config vitest.rules.config.js\"",
         "test:e2e": "playwright test",
         "test:e2e:ui": "playwright test --ui",
         "analyze-db": "node scripts/analyze-db.js"
@@ -24,6 +25,7 @@
     },
     "devDependencies": {
         "@cucumber/cucumber": "^12.5.0",
+        "@firebase/rules-unit-testing": "^5.0.2",
         "@playwright/test": "^1.57.0",
         "@testing-library/jest-dom": "^6.9.1",
         "@testing-library/react": "^16.3.1",

@@ -245,7 +245,7 @@ describe('CampaignManager', () => {
         const speciesInput = screen.getByPlaceholderText('Ej: Encina, Algarrobo...');
         const treatmentInput = screen.getByPlaceholderText('Ej: Lijada, Hidropriming...');
         expect(speciesInput.value).toBe('Algarrobo');
-        expect(treatmentInput.value).toBe('Escarificación mecánica/térmica + Hidratación 24h');
+        expect(treatmentInput.value).toBe("Escaldado 150 ml/30 sem. (o H₂SO₄ 90') + HP 2 d RA (secar antes de G0)");
 
         fireEvent.change(screen.getByPlaceholderText('Procedencia genética (ej: Serra del Molar)'), {
             target: { value: 'Serra del Molar' }
@@ -265,7 +265,7 @@ describe('CampaignManager', () => {
                 expect.objectContaining({
                     campaignId: 'camp-1',
                     species: 'Algarrobo',
-                    treatment: 'Escarificación mecánica/térmica + Hidratación 24h',
+                    treatment: "Escaldado 150 ml/30 sem. (o H₂SO₄ 90') + HP 2 d RA (secar antes de G0)",
                     protocolId: 'proto-ceratonia-siliqua',
                     originLocation: 'Serra del Molar',
                     harvestYear: '2026',
@@ -273,5 +273,174 @@ describe('CampaignManager', () => {
                 })
             );
         });
+    });
+
+    it('auto-calculates seeds from sample weight, saves P1.2 traceability fields, and displays lot alerts', async () => {
+        firestore.addDoc.mockResolvedValue({ id: 'new-seed-p12' });
+        firestore.onSnapshot.mockImplementation((target, cb) => {
+            if (typeof target === 'string' && target.endsWith('/campaigns')) {
+                cb({ docs: [mockCampaignDoc] });
+            } else if (typeof target === 'string' && target.endsWith('/seeds')) {
+                cb({
+                    docs: [
+                        ...mockSeedDocs,
+                        {
+                            id: 's3-alert',
+                            data: () => ({
+                                species: 'Pistacia lentiscus',
+                                totalQuantity: 200,
+                                lotType: 'pregerminated',
+                                primingDate: '2025-01-01',
+                                pregerminationTempC: 20,
+                                userAssignments: []
+                            })
+                        }
+                    ]
+                });
+            } else if (typeof target === 'string' && target.endsWith('/logs')) {
+                cb({ docs: mockLogDocs });
+            } else {
+                cb({ docs: [] });
+            }
+            return vi.fn();
+        });
+
+        render(
+            <CampaignManager
+                db={mockDb}
+                appId={mockAppId}
+                user={mockUser}
+                isSuperAdmin={false}
+                initialCampaignId="camp-1"
+                onBack={vi.fn()}
+                onNavigate={vi.fn()}
+            />
+        );
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Jornada Serra del Molar' })).toBeInTheDocument();
+        });
+
+        fireEvent.click(screen.getByText('Lotes'));
+
+        expect(screen.getByText(/Atemperar el envase cerrado 1–2 horas/)).toBeInTheDocument();
+        expect(screen.getByText(/Priming caducado/)).toBeInTheDocument();
+        expect(screen.getByText(/Riesgo de choque térmico/)).toBeInTheDocument();
+
+        fireEvent.change(screen.getByPlaceholderText('Ej: Encina, Algarrobo...'), {
+            target: { value: 'Pistacia lentiscus' }
+        });
+        fireEvent.change(screen.getByLabelText('Peso Total (g)'), { target: { value: '250' } });
+        fireEvent.change(screen.getByLabelText('Peso 50 sem. (g)'), { target: { value: '12.5' } });
+        expect(screen.getByText('Estimación: 1000 semillas')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Usar en Cant. Total' }));
+
+        fireEvent.change(screen.getByLabelText('Tipo de Lote'), { target: { value: 'pregerminated' } });
+        fireEvent.change(screen.getByLabelText('Envase de Almacenamiento'), { target: { value: 'pebd_50um' } });
+        fireEvent.change(screen.getByLabelText('%mcfw Humedad'), { target: { value: '5.2' } });
+        fireEvent.change(screen.getByLabelText('Fecha Priming'), { target: { value: '2026-11-25' } });
+        fireEvent.change(screen.getByLabelText('Tª Pregerminación (°C)'), { target: { value: '15' } });
+
+        fireEvent.click(screen.getByRole('button', { name: /Guardar Semillas/i }));
+
+        await waitFor(() => {
+            expect(firestore.addDoc).toHaveBeenCalledWith(
+                'artifacts/test-app/public/data/seeds',
+                expect.objectContaining({
+                    species: 'Pistacia lentiscus',
+                    totalQuantity: 1000,
+                    lotType: 'pregerminated',
+                    containerType: 'pebd_50um',
+                    storageMoisturePctFW: 5.2,
+                    weightTotalG: 250,
+                    weight50SeedsG: 12.5,
+                    primingDate: '2026-11-25',
+                    pregerminationTempC: 15
+                })
+            );
+        });
+    });
+
+    it('renders Experiment A/B progress, funding KPIs, and triggers Semillistas template & dossier exports', async () => {
+        const expCampaignDoc = {
+            id: 'camp-1',
+            data: () => ({
+                name: 'Jornada Experimental Barbasena',
+                status: 'active',
+                visibility: 'public',
+                ownerId: 'owner-1',
+                coordinators: [],
+                participants: ['owner-1'],
+                experimentType: 'priming_vs_control',
+                experimentTargetN: 50,
+                landTenure: 'public',
+                volunteerHours: 20,
+                totalBudgetEur: 200
+            })
+        };
+
+        firestore.onSnapshot.mockImplementation((target, cb) => {
+            if (typeof target === 'string' && target.endsWith('/campaigns')) {
+                cb({ docs: [expCampaignDoc] });
+            } else if (typeof target === 'string' && target.endsWith('/seeds')) {
+                cb({
+                    docs: [
+                        { id: 's-ctrl', data: () => ({ species: 'Retama', lotType: 'control', totalQuantity: 100, userAssignments: [] }) },
+                        { id: 's-hp', data: () => ({ species: 'Retama', lotType: 'hydropriming', totalQuantity: 100, userAssignments: [] }) }
+                    ]
+                });
+            } else if (typeof target === 'string' && target.endsWith('/logs')) {
+                cb({
+                    docs: [
+                        { id: 'l-ctrl', data: () => ({ seedId: 's-ctrl', seedName: 'Retama', holeCount: 50, timestamp: { seconds: 100 } }) },
+                        { id: 'l-hp', data: () => ({ seedId: 's-hp', seedName: 'Retama', holeCount: 50, lastCheckupStatus: 'alive', lastSurvivingCount: 25, timestamp: { seconds: 200 } }) }
+                    ]
+                });
+            } else {
+                cb({ docs: [] });
+            }
+            return vi.fn();
+        });
+
+        const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
+        const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+        render(
+            <CampaignManager
+                db={mockDb}
+                appId={mockAppId}
+                user={mockUser}
+                isSuperAdmin={false}
+                initialCampaignId="camp-1"
+                onBack={vi.fn()}
+                onNavigate={vi.fn()}
+            />
+        );
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Jornada Experimental Barbasena' })).toBeInTheDocument();
+        });
+
+        fireEvent.change(screen.getByLabelText('Tenencia del Terreno'), { target: { value: 'private' } });
+        expect(firestore.updateDoc).toHaveBeenCalledWith(
+            'artifacts/test-app/public/data/campaigns/camp-1',
+            { landTenure: 'private' }
+        );
+
+        fireEvent.click(screen.getByText('Datos'));
+
+        expect(await screen.findByText(/Progreso Experimento A\/B/)).toBeInTheDocument();
+        expect(screen.getByText('1/1 especies listas')).toBeInTheDocument();
+        expect(screen.getByText('Evidencias Financiación y Coste Real')).toBeInTheDocument();
+        expect(screen.getByText('2 €')).toBeInTheDocument();
+        expect(screen.getByText('8 €')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Plantilla Semillistas/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Dossier Financiación/i }));
+        expect(createObjectUrlSpy).toHaveBeenCalledTimes(2);
+
+        createObjectUrlSpy.mockRestore();
+        revokeObjectUrlSpy.mockRestore();
     });
 });

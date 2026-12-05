@@ -66,6 +66,17 @@ service cloud.firestore {
     //   - organizationName: string | null (optional, <= 150 chars)
     //   - locationName: string | null (optional, <= 150 chars)
     //   - biome: string | null (optional, <= 100 chars)
+    //   - soilTexture: string | null (optional, 'arenoso' | 'francoarenoso' | 'franco' | 'francoarcilloso')
+    //   - altitudeMeters: number | null (optional, 0..4000)
+    //   - soilProbes: list | null (optional, <= 50 items)
+    //   - experimentType: string | null (optional, 'none' | 'priming_vs_control' | 'weeding_april' | 'sowing_date' | 'microsite')
+    //   - experimentTargetN: int | null (optional, 1..10000)
+    //   - landTenure: string | null (optional, 'public' | 'private' | 'mixed')
+    //   - agreementRef: string | null (optional, <= 200 chars)
+    //   - volunteerCount: int | null (optional, 0..100000)
+    //   - volunteerHours: number | null (optional, 0..1000000)
+    //   - areaHa: number | null (optional, 0..100000)
+    //   - totalBudgetEur: number | null (optional, 0..100000000)
     //   - createdAt: timestamp (optional on legacy, required on create; immutable)
     //
     // Collection: artifacts/{appId}/public/data/seeds/{seedId}
@@ -81,6 +92,15 @@ service cloud.firestore {
     //   - protocolId: string | null (optional, <= 128 chars)
     //   - originLocation: string | null (optional, <= 200 chars)
     //   - harvestYear: string | number | null (optional, <= 10 chars or 1900..2100)
+    //   - lotType: string | null (optional, 'control' | 'hydropriming' | 'smp_cmc' | 'pregerminated')
+    //   - harvestDate: string | null (optional, <= 20 chars)
+    //   - motherTreeCount: int | null (optional, 0..10000)
+    //   - weightTotalG: number | null (optional, 0..1000000)
+    //   - weight50SeedsG: number | null (optional, 0..10000)
+    //   - storageMoisturePctFW: number | null (optional, 0..100)
+    //   - containerType: string | null (optional, 'caja_hermetica' | 'pebd_50um' | 'tarro_cristal_silice' | 'bolsa_pp')
+    //   - primingDate: string | null (optional, <= 20 chars)
+    //   - pregerminationTempC: number | null (optional, -10..50)
     //   - assignedSeeds: list (optional, <= 500 items)
     //   - userAssignments: list (optional, <= 500 items)
     //   - deleted: bool (optional)
@@ -105,11 +125,17 @@ service cloud.firestore {
     //   - withSubstrate: bool | null (optional)
     //   - withProtector: bool | null (optional)
     //   - notes: string | null (optional, <= 2000 chars)
-    //   - location: latlng | map | null (optional)
+    //   - location: latlng | map ({ lat, lng, acc, gnssSource, sampleCount }) | null (optional)
     //   - photoUrl: string | null (optional, '' | 'PENDING' | http(s) URL <= 2048 chars)
     //   - syncStatus: string | null (optional, 'synced' | 'pending_photo')
     //   - groupId: string | null (optional, <= 128 chars)
     //   - groupName: string | null (optional, <= 150 chars)
+    //   - markerCode: string | null (optional, <= 40 chars)
+    //   - markerColor: string | null (optional, <= 30 chars)
+    //   - sowerExperience: string | null (optional, 'tecnico' | 'voluntario')
+    //   - markerType: string | null (optional, 'estaca_madera_metal' | 'cono_biodegradable' | 'biomarker_nfc' | 'piedra_baliza_natural')
+    //   - markerPlacement: string | null (optional, 'at_hole' | 'north_50cm' | 'south_50cm')
+    //   - nfcTagId: string | null (optional, <= 80 chars)
     //   - userId: string | null (required == request.auth.uid on create; immutable for non-admins)
     //   - ownerId: string | null (optional, null or == request.auth.uid on create; immutable for non-admins)
     //   - userName: string | null (optional, <= 150 chars)
@@ -136,6 +162,14 @@ service cloud.firestore {
     //   - reviewerId: string (required, 1..128 chars, == request.auth.uid on create; immutable)
     //   - reviewerName: string | null (optional, <= 150 chars)
     //   - timestamp: timestamp (required; immutable)
+    //   - phase: string | null (optional, 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6')
+    //   - deadCount: int | null (optional, 0..1000)
+    //   - halfAliveCount: int | null (optional, 0..1000)
+    //   - sunlightSpringPct: int | null (optional, 0..100)
+    //   - sunlightSummerPct: int | null (optional, 0..100)
+    //   - weedCompetition: int | null (optional, 0..3)
+    //   - vigor: string | null (optional, 'normal' | 'espigado_falta_luz' | 'debil')
+    //   - weeded15cm: bool | null (optional)
     //
     // Collection: artifacts/{appId}/public/data/seedProtocols/{protocolId}
     // Fields:
@@ -276,28 +310,24 @@ service cloud.firestore {
     }
 
     function canManageOrReviewLogCampaign(appId, campaignId, summaryOnly, realUser) {
-      let camp = getCampaign(appId, campaignId);
-      let isManager = isLegacyCampaignData(camp) ||
-                      (
-                        realUser && (
-                          ('ownerId' in camp && camp.ownerId == request.auth.uid) ||
-                          ('coordinators' in camp && camp.coordinators is list && request.auth.uid in camp.coordinators)
-                        )
-                      );
-      return isManager ||
+      let camp = get(/databases/$(database)/documents/artifacts/$(appId)/public/data/campaigns/$(campaignId)).data;
+      return camp.get('ownerId', null) in (realUser ? [null, request.auth.uid] : [null]) ||
              (
-               summaryOnly &&
-               realUser &&
-               (
-                 !('visibility' in camp) || camp.visibility == null || camp.visibility == 'public' ||
-                 ('participants' in camp && camp.participants is list && request.auth.uid in camp.participants)
+               realUser && (
+                 request.auth.uid in camp.get('coordinators', []) ||
+                 (
+                   summaryOnly &&
+                   (
+                     camp.get('visibility', null) in [null, 'public'] ||
+                     request.auth.uid in camp.get('participants', [])
+                   )
+                 )
                )
              );
     }
 
     function isLogOwner(logData) {
-      return ('userId' in logData && logData.userId == request.auth.uid) ||
-             ('ownerId' in logData && logData.ownerId != null && logData.ownerId == request.auth.uid);
+      return request.auth.uid in [logData.get('userId', null), logData.get('ownerId', null)];
     }
 
     // ===============================================================
@@ -383,16 +413,41 @@ service cloud.firestore {
              (coords is map && isValidCoordinatesMap(coords));
     }
 
+    function isValidCampaignExperimentFunding(data) {
+      let experimentType = data.get('experimentType', null);
+      let experimentTargetN = data.get('experimentTargetN', null);
+      let landTenure = data.get('landTenure', null);
+      let agreementRef = data.get('agreementRef', null);
+      let volunteerCount = data.get('volunteerCount', null);
+      let volunteerHours = data.get('volunteerHours', null);
+      let areaHa = data.get('areaHa', null);
+      let totalBudgetEur = data.get('totalBudgetEur', null);
+      return experimentType in [null, 'none', 'priming_vs_control', 'weeding_april', 'sowing_date', 'microsite'] &&
+             (experimentTargetN == null || (experimentTargetN is int && experimentTargetN >= 1 && experimentTargetN <= 10000)) &&
+             landTenure in [null, 'public', 'private', 'mixed'] &&
+             (agreementRef == null || (agreementRef is string && agreementRef.size() <= 200)) &&
+             (volunteerCount == null || (volunteerCount is int && volunteerCount >= 0 && volunteerCount <= 100000)) &&
+             (volunteerHours == null || (volunteerHours is number && volunteerHours >= 0 && volunteerHours <= 1000000)) &&
+             (areaHa == null || (areaHa is number && areaHa >= 0 && areaHa <= 100000)) &&
+             (totalBudgetEur == null || (totalBudgetEur is number && totalBudgetEur >= 0 && totalBudgetEur <= 100000000));
+    }
+
     function isValidCampaign(data) {
       let desc = data.get('description', null);
       let ownerId = data.get('ownerId', null);
       let orgName = data.get('organizationName', null);
       let locName = data.get('locationName', null);
       let biome = data.get('biome', null);
+      let soilTexture = data.get('soilTexture', null);
+      let altitudeMeters = data.get('altitudeMeters', null);
+      let soilProbes = data.get('soilProbes', null);
       return data.keys().hasOnly([
                'name', 'description', 'createdAt', 'status', 'visibility',
                'ownerId', 'coordinators', 'participants', 'coordinates',
-               'organizationName', 'locationName', 'biome'
+               'organizationName', 'locationName', 'biome',
+               'soilTexture', 'altitudeMeters', 'soilProbes',
+               'experimentType', 'experimentTargetN', 'landTenure', 'agreementRef',
+               'volunteerCount', 'volunteerHours', 'areaHa', 'totalBudgetEur'
              ]) &&
              data.keys().hasAll(['name', 'status']) &&
              data.name is string && data.name.size() <= 200 &&
@@ -406,6 +461,10 @@ service cloud.firestore {
              (orgName == null || (orgName is string && orgName.size() <= 150)) &&
              (locName == null || (locName is string && locName.size() <= 150)) &&
              (biome == null || (biome is string && biome.size() <= 100)) &&
+             soilTexture in [null, 'arenoso', 'francoarenoso', 'franco', 'francoarcilloso'] &&
+             (altitudeMeters == null || (altitudeMeters is number && altitudeMeters >= 0 && altitudeMeters <= 4000)) &&
+             (soilProbes == null || (soilProbes is list && soilProbes.size() <= 50)) &&
+             isValidCampaignExperimentFunding(data) &&
              (!('createdAt' in data) || data.createdAt is timestamp);
     }
 
@@ -443,6 +502,27 @@ service cloud.firestore {
              (harvestYear == null || (harvestYear is string && harvestYear.size() <= 10) || (harvestYear is number && harvestYear >= 1900 && harvestYear <= 2100));
     }
 
+    function isValidSeedLabFields(data) {
+      let lotType = data.get('lotType', null);
+      let harvestDate = data.get('harvestDate', null);
+      let motherTreeCount = data.get('motherTreeCount', null);
+      let weightTotalG = data.get('weightTotalG', null);
+      let weight50SeedsG = data.get('weight50SeedsG', null);
+      let storageMoisturePctFW = data.get('storageMoisturePctFW', null);
+      let containerType = data.get('containerType', null);
+      let primingDate = data.get('primingDate', null);
+      let pregerminationTempC = data.get('pregerminationTempC', null);
+      return lotType in [null, 'control', 'hydropriming', 'smp_cmc', 'pregerminated'] &&
+             (harvestDate == null || (harvestDate is string && harvestDate.size() <= 20)) &&
+             (motherTreeCount == null || (motherTreeCount is int && motherTreeCount >= 0 && motherTreeCount <= 10000)) &&
+             (weightTotalG == null || (weightTotalG is number && weightTotalG >= 0 && weightTotalG <= 1000000)) &&
+             (weight50SeedsG == null || (weight50SeedsG is number && weight50SeedsG >= 0 && weight50SeedsG <= 10000)) &&
+             (storageMoisturePctFW == null || (storageMoisturePctFW is number && storageMoisturePctFW >= 0 && storageMoisturePctFW <= 100)) &&
+             containerType in [null, 'caja_hermetica', 'pebd_50um', 'tarro_cristal_silice', 'bolsa_pp'] &&
+             (primingDate == null || (primingDate is string && primingDate.size() <= 20)) &&
+             (pregerminationTempC == null || (pregerminationTempC is number && pregerminationTempC >= -10 && pregerminationTempC <= 50));
+    }
+
     function isValidSeed(data) {
       let provider = data.get('provider', null);
       let treatment = data.get('treatment', null);
@@ -453,6 +533,9 @@ service cloud.firestore {
                'campaignId', 'species', 'provider', 'treatment',
                'totalQuantity', 'remainingQuantity', 'quantity', 'photo',
                'protocolId', 'originLocation', 'harvestYear',
+               'lotType', 'harvestDate', 'motherTreeCount',
+               'weightTotalG', 'weight50SeedsG', 'storageMoisturePctFW',
+               'containerType', 'primingDate', 'pregerminationTempC',
                'assignedSeeds', 'userAssignments', 'deleted', 'createdAt'
              ]) &&
              data.keys().hasAll(['campaignId', 'species']) &&
@@ -465,6 +548,7 @@ service cloud.firestore {
              (quantity == null || (quantity is string && quantity.size() <= 50) || (quantity is number && quantity >= 0 && quantity <= 1000000)) &&
              (photo == null || photo == '' || (photo is string && photo.size() <= 350000 && (photo.matches("^data:image/.*") || isValidUrl(photo)))) &&
              isValidSeedMeta(data) &&
+             isValidSeedLabFields(data) &&
              (!('assignedSeeds' in data) || (data.assignedSeeds is list && data.assignedSeeds.size() <= 500)) &&
              (!('userAssignments' in data) || (data.userAssignments is list && data.userAssignments.size() <= 500)) &&
              (!('deleted' in data) || data.deleted is bool) &&
@@ -548,31 +632,24 @@ service cloud.firestore {
       let lat = loc.get('lat', null);
       let lng = loc.get('lng', null);
       let acc = loc.get('acc', null);
-      return loc.keys().hasOnly(['lat', 'lng', 'acc']) &&
-             (lat == null || lat is number) &&
-             (lng == null || lng is number) &&
-             (acc == null || acc is number);
-    }
-
-    function isValidLocation(loc) {
-      return loc == null ||
-             loc is latlng ||
-             (loc is map && isValidLocationMap(loc));
+      let sc = loc.get('sampleCount', null);
+      return loc.keys().hasOnly(['lat', 'lng', 'acc', 'gnssSource', 'sampleCount']) &&
+             (lat == null || (lat is number && lat >= -90 && lat <= 90)) &&
+             (lng == null || (lng is number && lng >= -180 && lng <= 180)) &&
+             (acc == null || (acc is number && acc >= 0)) &&
+             loc.get('gnssSource', null) in [null, 'smartphone', 'rtk_external'] &&
+             (sc == null || (sc is int && sc >= 1 && sc <= 100));
     }
 
     function isValidLogCheckupSummary(data) {
-      let updatedAt = data.get('updatedAt', null);
-      let status = data.get('lastCheckupStatus', null);
       let checkupAt = data.get('lastCheckupAt', null);
       let surviving = data.get('lastSurvivingCount', null);
-      let stage = data.get('lastGrowthStage', null);
       let count = data.get('checkupCount', null);
       let by = data.get('lastCheckupBy', null);
-      return (updatedAt == null || updatedAt is timestamp) &&
-             (status == null || (status is string && status in ['alive', 'dormant', 'dead', 'predated', 'not_found'])) &&
+      return data.get('lastCheckupStatus', null) in [null, 'alive', 'dormant', 'dead', 'predated', 'not_found'] &&
              (checkupAt == null || checkupAt is timestamp) &&
              (surviving == null || (surviving is int && surviving >= 0 && surviving <= 1000)) &&
-             (stage == null || (stage is string && stage in ['cotyledons', 'seedling', 'juvenile', 'established'])) &&
+             data.get('lastGrowthStage', null) in [null, 'cotyledons', 'seedling', 'juvenile', 'established'] &&
              (count == null || (count is int && count >= 0 && count <= 10000)) &&
              (by == null || (by is string && by.size() <= 150));
     }
@@ -582,41 +659,51 @@ service cloud.firestore {
       let quantity = data.get('quantity', null);
       let microsite = data.get('microsite', null);
       let orientation = data.get('orientation', null);
-      let withSubstrate = data.get('withSubstrate', null);
-      let withProtector = data.get('withProtector', null);
-      return validString(data.campaignId, 1, 128) &&
-             (data.seedId == null || validString(data.seedId, 1, 128)) &&
-             (data.seedName == null || validString(data.seedName, 1, 200)) &&
+      return (data.seedId == null || (data.seedId is string && data.seedId.size() >= 1 && data.seedId.size() <= 128)) &&
+             (data.seedName == null || (data.seedName is string && data.seedName.size() >= 1 && data.seedName.size() <= 200)) &&
              (holeCount == null || (holeCount is int && holeCount >= 1 && holeCount <= 1000)) &&
              (quantity == null || (quantity is string && quantity.size() <= 50) || (quantity is number && quantity >= 0 && quantity <= 10000)) &&
              (microsite == null || (microsite is string && microsite.size() <= 100)) &&
              (orientation == null || (orientation is string && orientation.size() <= 50)) &&
-             (withSubstrate == null || withSubstrate is bool) &&
-             (withProtector == null || withProtector is bool);
+             data.get('withSubstrate', null) in [null, true, false] &&
+             data.get('withProtector', null) in [null, true, false];
     }
 
     function isValidLogMetaFields(data) {
       let notes = data.get('notes', null);
+      let loc = data.get('location', null);
       let photoUrl = data.get('photoUrl', null);
-      let syncStatus = data.get('syncStatus', null);
       let groupId = data.get('groupId', null);
       let groupName = data.get('groupName', null);
-      let ownerId = data.get('ownerId', null);
+      let markerCode = data.get('markerCode', null);
+      let markerColor = data.get('markerColor', null);
+      let nfcTagId = data.get('nfcTagId', null);
       let userName = data.get('userName', null);
       return (notes == null || (notes is string && notes.size() <= 2000)) &&
-             isValidLocation(data.get('location', null)) &&
-             (photoUrl == null || photoUrl == '' || photoUrl == 'PENDING' || (isValidUrl(photoUrl) && photoUrl.size() <= 2048)) &&
-             (syncStatus == null || syncStatus in ['synced', 'pending_photo']) &&
+             (loc == null || loc is latlng || (loc is map && isValidLocationMap(loc))) &&
+             (photoUrl in [null, '', 'PENDING'] || (photoUrl is string && photoUrl.size() <= 2048 && photoUrl.matches("^https?://.*"))) &&
+             data.get('syncStatus', null) in [null, 'synced', 'pending_photo'] &&
              (groupId == null || (groupId is string && groupId.size() <= 128)) &&
              (groupName == null || (groupName is string && groupName.size() <= 150)) &&
-             (data.userId == null || validString(data.userId, 1, 128)) &&
-             (ownerId == null || validString(ownerId, 1, 128)) &&
-             (userName == null || (userName is string && userName.size() <= 150)) &&
+             (markerCode == null || (markerCode is string && markerCode.size() <= 40)) &&
+             (markerColor == null || (markerColor is string && markerColor.size() <= 30)) &&
+             data.get('sowerExperience', null) in [null, 'tecnico', 'voluntario'] &&
+             data.get('markerType', null) in [null, 'estaca_madera_metal', 'cono_biodegradable', 'biomarker_nfc', 'piedra_baliza_natural'] &&
+             data.get('markerPlacement', null) in [null, 'at_hole', 'north_50cm', 'south_50cm'] &&
+             (nfcTagId == null || (nfcTagId is string && nfcTagId.size() <= 80)) &&
+             (userName == null || (userName is string && userName.size() <= 150));
+    }
+
+    function isValidLogIdentity(data) {
+      let ownerId = data.get('ownerId', null);
+      return data.campaignId is string && data.campaignId.size() >= 1 && data.campaignId.size() <= 128 &&
+             (data.userId == null || (data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128)) &&
+             (ownerId == null || (ownerId is string && ownerId.size() >= 1 && ownerId.size() <= 128)) &&
              data.timestamp is timestamp;
     }
 
     function isValidLogCommon(data) {
-      return isValidLogCoreFields(data) && isValidLogMetaFields(data);
+      return isValidLogIdentity(data) && isValidLogCoreFields(data) && isValidLogMetaFields(data);
     }
 
     function isValidLogCreate(data) {
@@ -625,7 +712,9 @@ service cloud.firestore {
                'campaignId', 'seedId', 'seedName', 'holeCount', 'quantity',
                'microsite', 'orientation', 'withSubstrate', 'withProtector',
                'notes', 'location', 'photoUrl', 'syncStatus', 'groupId',
-               'groupName', 'userId', 'ownerId', 'userName', 'timestamp'
+               'groupName', 'markerCode', 'markerColor', 'sowerExperience',
+               'markerType', 'markerPlacement', 'nfcTagId',
+               'userId', 'ownerId', 'userName', 'timestamp'
              ]) &&
              data.keys().hasAll(['campaignId', 'seedId', 'seedName', 'holeCount', 'userId', 'timestamp']) &&
              data.seedId != null &&
@@ -636,62 +725,54 @@ service cloud.firestore {
              isValidLogCommon(data);
     }
 
-    function isLogCheckupSummaryOnly(affectedKeys) {
-      return affectedKeys.hasOnly([
+    function canUpdateLog(appId, newData, oldData) {
+      let diff = newData.diff(oldData);
+      let affected = diff.affectedKeys();
+      let summaryOnly = affected.hasOnly([
         'lastCheckupStatus', 'lastCheckupAt', 'lastSurvivingCount',
         'lastGrowthStage', 'checkupCount', 'lastCheckupBy', 'updatedAt'
       ]);
-    }
-
-    function isValidLogUpdateCore(newData, oldData, diff, summaryOnly) {
+      let realUser = request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
+      let campId = oldData.get('campaignId', null);
       let newKeys = newData.keys();
-      return newKeys.hasOnly([
+      return (
+               (realUser && hasAdminDoc()) ||
+               (
+                 !affected.hasAny(['campaignId', 'userId', 'ownerId', 'timestamp']) &&
+                 (
+                   (realUser && isLogOwner(oldData)) ||
+                   (
+                     campId is string &&
+                     campId.size() > 0 &&
+                     canManageOrReviewLogCampaign(appId, campId, summaryOnly, realUser)
+                   )
+                 )
+               )
+             ) &&
+             newKeys.hasOnly([
                'campaignId', 'seedId', 'seedName', 'holeCount', 'quantity',
                'microsite', 'orientation', 'withSubstrate', 'withProtector',
                'notes', 'location', 'photoUrl', 'syncStatus', 'groupId',
-               'groupName', 'userId', 'ownerId', 'userName', 'timestamp',
+               'groupName', 'markerCode', 'markerColor', 'sowerExperience',
+               'markerType', 'markerPlacement', 'nfcTagId',
+               'userId', 'ownerId', 'userName', 'timestamp',
                'updatedAt', 'photo', 'uid', 'method',
                'lastCheckupStatus', 'lastCheckupAt', 'lastSurvivingCount',
                'lastGrowthStage', 'checkupCount', 'lastCheckupBy'
              ]) &&
              newKeys.hasAll(['campaignId', 'seedId', 'seedName', 'userId', 'timestamp']) &&
-             !diff.addedKeys().hasAny(['photo', 'uid', 'method']) &&
-             !diff.changedKeys().hasAny(['photo', 'uid', 'method']) &&
+             (newData.get('updatedAt', null) == null || newData.updatedAt is timestamp) &&
              isValidLogCheckupSummary(newData) &&
              (
                summaryOnly ||
                (
-                 (!('holeCount' in oldData) || oldData.holeCount == null || newData.get('holeCount', null) is int) &&
-                 isValidLogCommon(newData)
-               )
-             );
-    }
-
-    function isValidLogUpdate(newData, oldData) {
-      let diff = newData.diff(oldData);
-      let summaryOnly = isLogCheckupSummaryOnly(diff.affectedKeys());
-      return isValidLogUpdateCore(newData, oldData, diff, summaryOnly);
-    }
-
-    function canUpdateLog(appId, newData, oldData) {
-      let diff = newData.diff(oldData);
-      let affected = diff.affectedKeys();
-      let summaryOnly = isLogCheckupSummaryOnly(affected);
-      let realUser = isRealUser();
-      let campId = oldData.get('campaignId', null);
-      return isValidLogUpdateCore(newData, oldData, diff, summaryOnly) &&
-             (
-               (realUser && hasAdminDoc()) ||
-               (
-                 (summaryOnly || !affected.hasAny(['campaignId', 'userId', 'ownerId', 'timestamp'])) &&
-                 (
-                   (realUser && isLogOwner(oldData)) ||
-                   (
-                     campId != null &&
-                     campaignExists(appId, campId) &&
-                     canManageOrReviewLogCampaign(appId, campId, summaryOnly, realUser)
-                   )
-                 )
+                 !diff.addedKeys().hasAny(['photo', 'uid', 'method']) &&
+                 !diff.changedKeys().hasAny(['photo', 'uid', 'method']) &&
+                 (oldData.get('holeCount', null) == null || newData.get('holeCount', null) is int) &&
+                 newData.campaignId is string &&
+                 newData.timestamp is timestamp &&
+                 isValidLogCoreFields(newData) &&
+                 isValidLogMetaFields(newData)
                )
              );
     }
@@ -714,6 +795,25 @@ service cloud.firestore {
              );
     }
 
+    function isValidCheckupEcology(data) {
+      let phase = data.get('phase', null);
+      let deadCount = data.get('deadCount', null);
+      let halfAliveCount = data.get('halfAliveCount', null);
+      let sunSpring = data.get('sunlightSpringPct', null);
+      let sunSummer = data.get('sunlightSummerPct', null);
+      let weedComp = data.get('weedCompetition', null);
+      let vigor = data.get('vigor', null);
+      let weeded = data.get('weeded15cm', null);
+      return phase in [null, 'T1', 'T2', 'T3', 'T4', 'T5', 'T6'] &&
+             (deadCount == null || (deadCount is int && deadCount >= 0 && deadCount <= 1000)) &&
+             (halfAliveCount == null || (halfAliveCount is int && halfAliveCount >= 0 && halfAliveCount <= 1000)) &&
+             (sunSpring == null || (sunSpring is int && sunSpring >= 0 && sunSpring <= 100)) &&
+             (sunSummer == null || (sunSummer is int && sunSummer >= 0 && sunSummer <= 100)) &&
+             (weedComp == null || (weedComp is int && weedComp >= 0 && weedComp <= 3)) &&
+             vigor in [null, 'normal', 'espigado_falta_luz', 'debil'] &&
+             (weeded == null || weeded is bool);
+    }
+
     function isValidCheckup(data) {
       let surviving = data.get('survivingCount', null);
       let stage = data.get('growthStage', null);
@@ -723,7 +823,9 @@ service cloud.firestore {
       let reviewerName = data.get('reviewerName', null);
       return data.keys().hasOnly([
                'campaignId', 'logId', 'status', 'survivingCount', 'growthStage',
-               'causes', 'notes', 'photoUrl', 'reviewerId', 'reviewerName', 'timestamp'
+               'causes', 'notes', 'photoUrl', 'reviewerId', 'reviewerName', 'timestamp',
+               'phase', 'deadCount', 'halfAliveCount', 'sunlightSpringPct',
+               'sunlightSummerPct', 'weedCompetition', 'vigor', 'weeded15cm'
              ]) &&
              data.keys().hasAll(['campaignId', 'logId', 'status', 'reviewerId', 'timestamp']) &&
              validString(data.campaignId, 1, 128) &&
@@ -737,7 +839,8 @@ service cloud.firestore {
              (photoUrl == null || photoUrl == '' || (isValidUrl(photoUrl) && photoUrl.size() <= 2048)) &&
              validString(data.reviewerId, 1, 128) &&
              (reviewerName == null || (reviewerName is string && reviewerName.size() <= 150)) &&
-             data.timestamp is timestamp;
+             data.timestamp is timestamp &&
+             isValidCheckupEcology(data);
     }
 
     // ===============================================================

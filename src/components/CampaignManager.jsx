@@ -10,12 +10,32 @@ import {
     Package, ArrowRight, UserPlus, Camera, Trash2,
     Download, Search, Table as TableIcon, Map as MapIcon,
     ChevronLeft, ChevronRight, ArrowUpDown, UploadCloud, Settings,
-    Crown, ShieldCheck, MapPin
+    Crown, ShieldCheck, MapPin, AlertTriangle, ThermometerSnowflake, Scale,
+    FlaskConical, FileText
 } from 'lucide-react';
 import { compressImage } from '../utils/imageUtils';
 import { filterAndSortLogs } from '../utils/logUtils';
-import { generateLogCSV, generateLogGeoJSON } from '../utils/csvUtils';
+import {
+    generateLogCSV,
+    generateLogGeoJSON,
+    generateSemillistasTemplateCSV,
+    generateFundingDossierMarkdown
+} from '../utils/csvUtils';
 import { BIOME_OPTIONS } from '../utils/monitoringUtils';
+import { SOIL_TEXTURES } from '../utils/hydricBalanceUtils';
+import {
+    EXPERIMENT_TYPES,
+    LAND_TENURE_OPTIONS,
+    computeExperimentProgress,
+    computeFundingEvidenceMetrics
+} from '../utils/experimentAndFundingUtils';
+import {
+    LOT_TYPES,
+    CONTAINER_TYPES,
+    FRIDGE_TEMPERING_CHECKLIST,
+    estimateSeedsFromWeights,
+    evaluateSeedLotAlerts
+} from '../utils/seedLotUtils';
 import { mergeProtocolsWithCommunity } from '../utils/seedProtocolsCatalog';
 import MapView from './MapView';
 import Breadcrumbs from './Breadcrumbs';
@@ -39,6 +59,7 @@ const CampaignManager = ({
 
     // Deep Management State
     const [campSeeds, setCampSeeds] = useState([]);
+    const [campCheckups, setCampCheckups] = useState([]);
     const [participants, setParticipants] = useState([]);
     const [communityProtocols, setCommunityProtocols] = useState([]);
     const [newSeed, setNewSeed] = useState({
@@ -49,6 +70,15 @@ const CampaignManager = ({
         protocolId: '',
         originLocation: '',
         harvestYear: '',
+        lotType: '',
+        harvestDate: '',
+        motherTreeCount: '',
+        weightTotalG: '',
+        weight50SeedsG: '',
+        storageMoisturePctFW: '',
+        containerType: '',
+        primingDate: '',
+        pregerminationTempC: '',
         photo: null
     });
     const [activeTab, setActiveTab] = useState('config'); // 'config' | 'seeds' | 'data'
@@ -132,6 +162,7 @@ const CampaignManager = ({
         let isMounted = true;
         if (!selectedCampaignId) {
             setCampSeeds([]);
+            setCampCheckups([]);
             setParticipants([]);
             return;
         }
@@ -150,6 +181,13 @@ const CampaignManager = ({
         const unsubLogs = onSnapshot(qLogs, (snap) => {
             if (!isMounted) return;
             setLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        });
+
+        // Checkups
+        const qCheckups = query(collection(db, ...dataPath, 'checkups'), where('campaignId', '==', selectedCampaignId));
+        const unsubCheckups = onSnapshot(qCheckups, (snap) => {
+            if (!isMounted) return;
+            setCampCheckups(snap.docs.map(d => ({ id: d.id, ...d.data() })));
         });
 
         // Seed Protocols (Open Seed Lab)
@@ -180,6 +218,7 @@ const CampaignManager = ({
             isMounted = false;
             unsubSeeds();
             unsubLogs();
+            unsubCheckups();
             unsubProtocols();
         };
     }, [selectedCampaignId, db, appId, allCampaigns]);
@@ -229,17 +268,34 @@ const CampaignManager = ({
         }
     };
 
+    const estimatedSeedCount = estimateSeedsFromWeights(newSeed.weightTotalG, newSeed.weight50SeedsG);
+
     const handleAddSeed = async (e) => {
         e.preventDefault();
         if (!newSeed.species || !newSeed.totalQuantity) return;
         try {
+            const parseOptInt = (v) => (v === '' || v == null ? null : parseInt(v, 10));
+            const parseOptFloat = (v) => (v === '' || v == null ? null : Number(v));
+
             await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'seeds'), {
-                ...newSeed,
+                species: newSeed.species,
+                provider: newSeed.provider,
+                treatment: newSeed.treatment,
+                photo: newSeed.photo,
                 protocolId: newSeed.protocolId || null,
                 originLocation: newSeed.originLocation?.trim() || null,
                 harvestYear: newSeed.harvestYear ? String(newSeed.harvestYear).trim() : null,
+                lotType: newSeed.lotType || null,
+                harvestDate: newSeed.harvestDate?.trim() || null,
+                motherTreeCount: parseOptInt(newSeed.motherTreeCount),
+                weightTotalG: parseOptFloat(newSeed.weightTotalG),
+                weight50SeedsG: parseOptFloat(newSeed.weight50SeedsG),
+                storageMoisturePctFW: parseOptFloat(newSeed.storageMoisturePctFW),
+                containerType: newSeed.containerType || null,
+                primingDate: newSeed.primingDate?.trim() || null,
+                pregerminationTempC: parseOptFloat(newSeed.pregerminationTempC),
                 campaignId: selectedCampaignId,
-                totalQuantity: parseInt(newSeed.totalQuantity),
+                totalQuantity: parseInt(newSeed.totalQuantity, 10),
                 assignedSeeds: [], // Legacy compat
                 userAssignments: [], // New user-centric assignments
                 createdAt: serverTimestamp()
@@ -252,6 +308,15 @@ const CampaignManager = ({
                 protocolId: '',
                 originLocation: '',
                 harvestYear: '',
+                lotType: '',
+                harvestDate: '',
+                motherTreeCount: '',
+                weightTotalG: '',
+                weight50SeedsG: '',
+                storageMoisturePctFW: '',
+                containerType: '',
+                primingDate: '',
+                pregerminationTempC: '',
                 photo: null
             });
         } catch (e) {
@@ -452,6 +517,30 @@ const CampaignManager = ({
         URL.revokeObjectURL(url);
     };
 
+    const downloadTextBlob = (content, mimeType, fileName) => {
+        const blob = new Blob([content], { type: `${mimeType};charset=utf-8` });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.setAttribute('href', url);
+        link.setAttribute('download', fileName);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    };
+
+    const exportSemillistasCSV = () => {
+        const currentCamp = allCampaigns.find(c => c.id === selectedCampaignId) || {};
+        const csvStr = generateSemillistasTemplateCSV(currentCamp, logs, campSeeds, campCheckups);
+        downloadTextBlob(csvStr, 'text/csv', `plantilla_semillistas_${selectedCampaignId}.csv`);
+    };
+
+    const exportFundingDossier = () => {
+        const currentCamp = allCampaigns.find(c => c.id === selectedCampaignId) || {};
+        const mdStr = generateFundingDossierMarkdown(currentCamp, logs, campSeeds, campCheckups);
+        downloadTextBlob(mdStr, 'text/markdown', `dossier_evidencias_${selectedCampaignId}.md`);
+    };
+
     const availableProtocols = React.useMemo(
         () => mergeProtocolsWithCommunity(communityProtocols),
         [communityProtocols]
@@ -594,6 +683,123 @@ const CampaignManager = ({
                                                         <option key={b} value={b}>{b}</option>
                                                     ))}
                                                 </select>
+                                            </div>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                <div className="space-y-2">
+                                                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Textura de Suelo (Balance Hídrico)</label>
+                                                    <select
+                                                        aria-label="Textura de suelo"
+                                                        className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-4 text-sm font-bold focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all"
+                                                        value={camp?.soilTexture || ''}
+                                                        onChange={(e) => handleUpdateCampaign(camp.id, { soilTexture: e.target.value || null })}
+                                                    >
+                                                        <option value="">Arenoso (por defecto)</option>
+                                                        {SOIL_TEXTURES.map((tex) => (
+                                                            <option key={tex.id} value={tex.id}>{tex.label}</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="space-y-2">
+                                                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Altitud aproximada (m)</label>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        max="4000"
+                                                        aria-label="Altitud aproximada (m)"
+                                                        placeholder="150"
+                                                        className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-4 text-sm font-bold focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all"
+                                                        value={camp?.altitudeMeters ?? ''}
+                                                        onChange={(e) => handleUpdateCampaign(camp.id, {
+                                                            altitudeMeters: e.target.value === '' ? null : Number(e.target.value)
+                                                        })}
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Experimento A/B y Evidencias Financiación (P2.2 / P2.3) */}
+                                        <div className="bg-slate-950/40 p-5 rounded-3xl border border-white/10 space-y-4">
+                                            <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest flex items-center gap-1.5">
+                                                <FlaskConical size={13} /> Experimento A/B y Evidencias Financiación (Nv2 S6)
+                                            </p>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                <div className="space-y-1.5">
+                                                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Modalidad Experimental</label>
+                                                    <select
+                                                        aria-label="Modalidad Experimental"
+                                                        className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-3.5 text-sm font-bold outline-none"
+                                                        value={camp?.experimentType || 'none'}
+                                                        onChange={(e) => handleUpdateCampaign(camp.id, { experimentType: e.target.value || null })}
+                                                    >
+                                                        {EXPERIMENT_TYPES.map((et) => (
+                                                            <option key={et.id} value={et.id}>{et.label}</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="space-y-1.5">
+                                                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Tenencia del Terreno</label>
+                                                    <select
+                                                        aria-label="Tenencia del Terreno"
+                                                        className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-3.5 text-sm font-bold outline-none"
+                                                        value={camp?.landTenure || ''}
+                                                        onChange={(e) => handleUpdateCampaign(camp.id, { landTenure: e.target.value || null })}
+                                                    >
+                                                        <option value="">Sin especificar</option>
+                                                        {LAND_TENURE_OPTIONS.map((lt) => (
+                                                            <option key={lt.id} value={lt.id}>{lt.label}</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Ref. Convenio</label>
+                                                    <input
+                                                        type="text"
+                                                        aria-label="Referencia convenio"
+                                                        placeholder="Ej. CONV-ELX-26"
+                                                        className="w-full bg-slate-950/50 border border-white/10 rounded-xl p-2.5 text-xs font-bold outline-none"
+                                                        value={camp?.agreementRef ?? ''}
+                                                        onChange={(e) => handleUpdateCampaign(camp.id, { agreementRef: e.target.value || null })}
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Superficie (ha)</label>
+                                                    <input
+                                                        type="number"
+                                                        step="0.1"
+                                                        min="0"
+                                                        aria-label="Superficie (ha)"
+                                                        placeholder="Ej. 2.5"
+                                                        className="w-full bg-slate-950/50 border border-white/10 rounded-xl p-2.5 text-xs font-bold outline-none"
+                                                        value={camp?.areaHa ?? ''}
+                                                        onChange={(e) => handleUpdateCampaign(camp.id, { areaHa: e.target.value === '' ? null : Number(e.target.value) })}
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Horas Volunt.</label>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        aria-label="Horas voluntariado"
+                                                        placeholder="Ej. 60"
+                                                        className="w-full bg-slate-950/50 border border-white/10 rounded-xl p-2.5 text-xs font-bold outline-none"
+                                                        value={camp?.volunteerHours ?? ''}
+                                                        onChange={(e) => handleUpdateCampaign(camp.id, { volunteerHours: e.target.value === '' ? null : Number(e.target.value) })}
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Presupuesto (€)</label>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        aria-label="Presupuesto (€)"
+                                                        placeholder="Ej. 1500"
+                                                        className="w-full bg-slate-950/50 border border-white/10 rounded-xl p-2.5 text-xs font-bold outline-none"
+                                                        value={camp?.totalBudgetEur ?? ''}
+                                                        onChange={(e) => handleUpdateCampaign(camp.id, { totalBudgetEur: e.target.value === '' ? null : Number(e.target.value) })}
+                                                    />
+                                                </div>
                                             </div>
                                         </div>
 
@@ -819,6 +1025,163 @@ const CampaignManager = ({
                                                 onChange={e => setNewSeed({ ...newSeed, treatment: e.target.value })}
                                             />
                                         </div>
+
+                                        {/* Trazabilidad, Priming y Nevera (P1.2) */}
+                                        <div className="bg-slate-950/50 p-4 rounded-2xl border border-white/10 space-y-3">
+                                            <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest flex items-center gap-1.5">
+                                                <Scale size={12} /> Trazabilidad, Priming y Nevera (Opcional)
+                                            </p>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-bold text-slate-400">Tipo de Lote</label>
+                                                    <select
+                                                        aria-label="Tipo de Lote"
+                                                        value={newSeed.lotType}
+                                                        onChange={e => setNewSeed({ ...newSeed, lotType: e.target.value })}
+                                                        className="w-full bg-slate-900 border border-white/10 rounded-xl p-2.5 text-xs font-bold outline-none focus:border-emerald-500"
+                                                    >
+                                                        <option value="">Sin especificar</option>
+                                                        {LOT_TYPES.map((lt) => (
+                                                            <option key={lt.id} value={lt.id}>{lt.label}</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-bold text-slate-400">Envase Nevera</label>
+                                                    <select
+                                                        aria-label="Envase de Almacenamiento"
+                                                        value={newSeed.containerType}
+                                                        onChange={e => setNewSeed({ ...newSeed, containerType: e.target.value })}
+                                                        className="w-full bg-slate-900 border border-white/10 rounded-xl p-2.5 text-xs font-bold outline-none focus:border-emerald-500"
+                                                    >
+                                                        <option value="">Sin especificar</option>
+                                                        {CONTAINER_TYPES.map((ct) => (
+                                                            <option key={ct.id} value={ct.id}>{ct.label}</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-3 gap-2">
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-bold text-slate-400">Fecha Cosecha</label>
+                                                    <input
+                                                        type="date"
+                                                        aria-label="Fecha Cosecha"
+                                                        value={newSeed.harvestDate}
+                                                        onChange={e => setNewSeed({ ...newSeed, harvestDate: e.target.value })}
+                                                        className="w-full bg-slate-900 border border-white/10 rounded-xl p-2 text-xs font-bold outline-none"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-bold text-slate-400">Árboles Madre</label>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        max="10000"
+                                                        aria-label="Árboles Madre"
+                                                        placeholder="Ej. 45"
+                                                        value={newSeed.motherTreeCount}
+                                                        onChange={e => setNewSeed({ ...newSeed, motherTreeCount: e.target.value })}
+                                                        className="w-full bg-slate-900 border border-white/10 rounded-xl p-2 text-xs font-bold outline-none"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-bold text-slate-400">%mcfw Humedad</label>
+                                                    <input
+                                                        type="number"
+                                                        step="0.1"
+                                                        min="0"
+                                                        max="100"
+                                                        aria-label="%mcfw Humedad"
+                                                        placeholder="Ej. 41.0"
+                                                        value={newSeed.storageMoisturePctFW}
+                                                        onChange={e => setNewSeed({ ...newSeed, storageMoisturePctFW: e.target.value })}
+                                                        className="w-full bg-slate-900 border border-white/10 rounded-xl p-2 text-xs font-bold outline-none"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-bold text-slate-400">Peso Total Lote (g)</label>
+                                                    <input
+                                                        type="number"
+                                                        step="0.1"
+                                                        min="0"
+                                                        aria-label="Peso Total (g)"
+                                                        placeholder="Ej. 250"
+                                                        value={newSeed.weightTotalG}
+                                                        onChange={e => setNewSeed({ ...newSeed, weightTotalG: e.target.value })}
+                                                        className="w-full bg-slate-900 border border-white/10 rounded-xl p-2 text-xs font-bold outline-none"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-bold text-slate-400">Peso 50 Semillas (g)</label>
+                                                    <input
+                                                        type="number"
+                                                        step="0.01"
+                                                        min="0"
+                                                        aria-label="Peso 50 sem. (g)"
+                                                        placeholder="Ej. 12.5"
+                                                        value={newSeed.weight50SeedsG}
+                                                        onChange={e => setNewSeed({ ...newSeed, weight50SeedsG: e.target.value })}
+                                                        className="w-full bg-slate-900 border border-white/10 rounded-xl p-2 text-xs font-bold outline-none"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            {estimatedSeedCount !== null && (
+                                                <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs">
+                                                    <span className="font-bold text-emerald-300">
+                                                        Estimación: {estimatedSeedCount} semillas
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setNewSeed(prev => ({ ...prev, totalQuantity: String(estimatedSeedCount) }))}
+                                                        className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[10px] font-black uppercase text-slate-950 hover:bg-emerald-400"
+                                                    >
+                                                        Usar en Cant. Total
+                                                    </button>
+                                                </div>
+                                            )}
+
+                                            {['hydropriming', 'smp_cmc', 'pregerminated'].includes(newSeed.lotType) && (
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <div className="space-y-1">
+                                                        <label className="text-[10px] font-bold text-slate-400">Fecha Priming</label>
+                                                        <input
+                                                            type="date"
+                                                            aria-label="Fecha Priming"
+                                                            value={newSeed.primingDate}
+                                                            onChange={e => setNewSeed({ ...newSeed, primingDate: e.target.value })}
+                                                            className="w-full bg-slate-900 border border-white/10 rounded-xl p-2 text-xs font-bold outline-none"
+                                                        />
+                                                    </div>
+                                                    {newSeed.lotType === 'pregerminated' && (
+                                                        <div className="space-y-1">
+                                                            <label className="text-[10px] font-bold text-slate-400">Tª Pregerminación (°C)</label>
+                                                            <input
+                                                                type="number"
+                                                                min="-10"
+                                                                max="50"
+                                                                aria-label="Tª Pregerminación (°C)"
+                                                                placeholder="Ej. 15"
+                                                                value={newSeed.pregerminationTempC}
+                                                                onChange={e => setNewSeed({ ...newSeed, pregerminationTempC: e.target.value })}
+                                                                className="w-full bg-slate-900 border border-white/10 rounded-xl p-2 text-xs font-bold outline-none"
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+
+                                            <div className="flex items-start gap-2 rounded-xl border border-blue-500/20 bg-blue-500/10 p-2.5 text-[11px] text-blue-200">
+                                                <ThermometerSnowflake size={14} className="shrink-0 text-blue-400 mt-0.5" />
+                                                <span>{FRIDGE_TEMPERING_CHECKLIST}</span>
+                                            </div>
+                                        </div>
                                         <div className="space-y-2">
                                             <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Imagen del Lote</label>
                                             {!newSeed.photo ? (
@@ -887,7 +1250,56 @@ const CampaignManager = ({
                                                                     Cosecha {seed.harvestYear}
                                                                 </span>
                                                             )}
+                                                            {seed.lotType && (
+                                                                <span className="text-[10px] font-black bg-purple-500/10 text-purple-300 px-2 py-1 rounded-lg border border-purple-500/20 uppercase tracking-widest">
+                                                                    {LOT_TYPES.find((lt) => lt.id === seed.lotType)?.shortLabel || seed.lotType}
+                                                                </span>
+                                                            )}
+                                                            {seed.containerType && (
+                                                                <span className="text-[10px] font-black bg-cyan-500/10 text-cyan-300 px-2 py-1 rounded-lg border border-cyan-500/20 uppercase tracking-widest">
+                                                                    {CONTAINER_TYPES.find((ct) => ct.id === seed.containerType)?.label || seed.containerType}
+                                                                </span>
+                                                            )}
+                                                            {seed.storageMoisturePctFW != null && (
+                                                                <span className="text-[10px] font-black bg-sky-500/10 text-sky-300 px-2 py-1 rounded-lg border border-sky-500/20 uppercase tracking-widest">
+                                                                    {seed.storageMoisturePctFW}% mcfw
+                                                                </span>
+                                                            )}
+                                                            {seed.motherTreeCount != null && (
+                                                                <span className="text-[10px] font-black bg-lime-500/10 text-lime-300 px-2 py-1 rounded-lg border border-lime-500/20 uppercase tracking-widest">
+                                                                    {seed.motherTreeCount} pies madre
+                                                                </span>
+                                                            )}
+                                                            {seed.primingDate && (
+                                                                <span className="text-[10px] font-black bg-amber-500/10 text-amber-300 px-2 py-1 rounded-lg border border-amber-500/20 uppercase tracking-widest">
+                                                                    Priming {seed.primingDate}
+                                                                </span>
+                                                            )}
                                                         </div>
+                                                        {(() => {
+                                                            const lotAlerts = evaluateSeedLotAlerts(seed);
+                                                            if (lotAlerts.length === 0) return null;
+                                                            return (
+                                                                <div className="mt-2.5 space-y-1.5">
+                                                                    {lotAlerts.map((al) => (
+                                                                        <div
+                                                                            key={al.id}
+                                                                            className={`flex items-start gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold ${al.severity === 'danger'
+                                                                                ? 'border-rose-500/40 bg-rose-500/15 text-rose-200'
+                                                                                : al.severity === 'warning'
+                                                                                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+                                                                                    : 'border-blue-500/30 bg-blue-500/10 text-blue-200'
+                                                                                }`}
+                                                                        >
+                                                                            <AlertTriangle size={13} className="shrink-0 mt-0.5" />
+                                                                            <span>
+                                                                                <strong className="font-black">{al.title}:</strong> {al.message}
+                                                                            </span>
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            );
+                                                        })()}
                                                     </div>
                                                 </div>
 
@@ -960,8 +1372,96 @@ const CampaignManager = ({
                                         <button onClick={exportGeoJSON} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-4 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 rounded-[1.5rem] font-black text-xs uppercase tracking-widest transition-all">
                                             <Download size={18} /> Exportar GeoJSON
                                         </button>
+                                        <button onClick={exportSemillistasCSV} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-4 bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/30 rounded-[1.5rem] font-black text-xs uppercase tracking-widest transition-all">
+                                            <FlaskConical size={18} /> Plantilla Semillistas
+                                        </button>
+                                        <button onClick={exportFundingDossier} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-4 bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 border border-blue-500/30 rounded-[1.5rem] font-black text-xs uppercase tracking-widest transition-all">
+                                            <FileText size={18} /> Dossier Financiación
+                                        </button>
                                     </div>
                                 </div>
+
+                                {(() => {
+                                    const expProgress = computeExperimentProgress(logs, campSeeds, {
+                                        targetN: camp?.experimentTargetN || 50
+                                    });
+                                    const funding = computeFundingEvidenceMetrics(camp, logs);
+                                    const showExperiment =
+                                        (camp?.experimentType && camp.experimentType !== 'none') ||
+                                        expProgress.rows.some((r) => r.controlHoles > 0 && r.treatedHoles > 0);
+                                    const showFunding = Boolean(
+                                        camp?.totalBudgetEur || camp?.volunteerHours || camp?.areaHa || camp?.landTenure
+                                    );
+                                    if (!showExperiment && !showFunding) return null;
+
+                                    return (
+                                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+                                            {showExperiment && (
+                                                <div className="rounded-3xl border border-emerald-500/20 bg-slate-950/60 p-5 space-y-3">
+                                                    <div className="flex items-center justify-between">
+                                                        <h4 className="text-xs font-black uppercase tracking-widest text-emerald-400">
+                                                            Progreso Experimento A/B (N ≥ {camp?.experimentTargetN || 50})
+                                                        </h4>
+                                                        <span className="text-[11px] font-bold text-slate-400">
+                                                            {expProgress.readySpeciesCount}/{expProgress.totalSpeciesCount} especies listas
+                                                        </span>
+                                                    </div>
+                                                    <div className="space-y-2">
+                                                        {expProgress.rows.slice(0, 4).map((row) => (
+                                                            <div key={row.species} className="rounded-xl bg-white/5 p-3 text-xs space-y-1.5">
+                                                                <div className="flex items-center justify-between font-bold text-white">
+                                                                    <span>{row.species}</span>
+                                                                    <span className={row.pairReady ? 'text-emerald-400' : 'text-amber-300'}>
+                                                                        Ctrl {row.controlHoles}/{row.targetN} · Trat {row.treatedHoles}/{row.targetN}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="grid grid-cols-2 gap-2">
+                                                                    <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                                                                        <div className="h-full bg-amber-400" style={{ width: `${Math.min(100, Math.round((row.controlHoles / row.targetN) * 100))}%` }} />
+                                                                    </div>
+                                                                    <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                                                                        <div className="h-full bg-emerald-400" style={{ width: `${Math.min(100, Math.round((row.treatedHoles / row.targetN) * 100))}%` }} />
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+                                            {showFunding && (
+                                                <div className="rounded-3xl border border-blue-500/20 bg-slate-950/60 p-5 space-y-3">
+                                                    <h4 className="text-xs font-black uppercase tracking-widest text-blue-400">
+                                                        Evidencias Financiación y Coste Real
+                                                    </h4>
+                                                    <div className="grid grid-cols-2 gap-3 text-xs">
+                                                        <div className="rounded-xl bg-white/5 p-3">
+                                                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Coste / Golpe</span>
+                                                            <span className="text-lg font-black text-white">
+                                                                {funding.costPerHoleEur != null ? `${funding.costPerHoleEur} €` : '--'}
+                                                            </span>
+                                                        </div>
+                                                        <div className="rounded-xl bg-white/5 p-3">
+                                                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Coste / Plántula</span>
+                                                            <span className="text-lg font-black text-emerald-300">
+                                                                {funding.costPerEstablishedEur != null ? `${funding.costPerEstablishedEur} €` : '--'}
+                                                            </span>
+                                                        </div>
+                                                        <div className="rounded-xl bg-white/5 p-3">
+                                                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Fotos Geotag</span>
+                                                            <span className="text-sm font-black text-white">{funding.geoTaggedPhotosCount} / {funding.totalLogs}</span>
+                                                        </div>
+                                                        <div className="rounded-xl bg-white/5 p-3">
+                                                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Productividad</span>
+                                                            <span className="text-sm font-black text-white">
+                                                                {funding.holesPerVolunteerHour != null ? `${funding.holesPerVolunteerHour} golpes/h` : '--'}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
 
                                 <div className="flex flex-col md:flex-row gap-4 mb-4">
                                     <div className="flex bg-slate-950 p-1.5 rounded-2xl border border-white/5 shrink-0">

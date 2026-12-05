@@ -8,7 +8,9 @@ export function filterAndSortLogs(logs, searchTerm, sortField, sortDirection) {
             (log.groupName || '').toLowerCase().includes(term) ||
             (log.seedName || '').toLowerCase().includes(term) ||
             (log.microsite || '').toLowerCase().includes(term) ||
-            (log.notes || '').toLowerCase().includes(term)
+            (log.notes || '').toLowerCase().includes(term) ||
+            (log.markerCode || '').toLowerCase().includes(term) ||
+            (log.markerColor || '').toLowerCase().includes(term)
         );
     }
 

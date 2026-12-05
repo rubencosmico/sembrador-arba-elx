@@ -63,7 +63,12 @@ const MapView = ({ logs, onSelect, colorByStatus = false, userLocation = null })
                         <Popup>
                             <div className="text-emerald-950 text-left">
                                 <strong className="block text-emerald-700 uppercase tracking-wider text-xs">{log.seedName}</strong>
-                                <span className="text-sm font-medium">{log.microsite}</span> <br />
+                                {log.markerCode && (
+                                    <span className="inline-block my-0.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 font-mono text-[10px] font-bold">
+                                        {log.markerCode}{log.markerColor ? ` (${log.markerColor})` : ''}
+                                    </span>
+                                )}
+                                <span className="block text-sm font-medium">{log.microsite}</span>
                                 <span className="text-xs text-slate-500">
                                     {log.groupName} • {log.holeCount || 1} golpe(s)
                                 </span>

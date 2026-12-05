@@ -16,8 +16,10 @@ import CheckupFormModal from './CheckupFormModal';
 import {
     CHECKUP_STATUSES,
     GROWTH_STAGES,
-    CHECKUP_CAUSES
+    CHECKUP_CAUSES,
+    VIGOR_OPTIONS
 } from '../utils/monitoringUtils';
+import { SOWER_EXPERIENCE_OPTIONS } from '../utils/sowingUtils';
 
 const CampaignDashboard = ({
     db, appId, storage, userProfile,
@@ -145,6 +147,26 @@ const CampaignDashboard = ({
         return checkups.filter((c) => c.logId === selectedLog.id);
     }, [checkups, selectedLog]);
 
+    const handleUpdateCheckup = null;
+
+    const handleAddSoilProbe = async (probe) => {
+        if (!canManage || !db || !appId || !campaign?.id) return;
+        const existingProbes = Array.isArray(campaign.soilProbes) ? campaign.soilProbes : [];
+        const nextEntry = {
+            id: probe.id || `probe_${Date.now()}`,
+            date: probe.date,
+            wetDepthCm: Number(probe.wetDepthCm),
+            surfaceState: probe.surfaceState || 'humedo',
+            notes: String(probe.notes || '').trim(),
+            recordedBy: userProfile?.displayName || user?.displayName || 'Coordinador'
+        };
+        const nextProbes = [nextEntry, ...existingProbes].slice(0, 50);
+        await updateDoc(
+            doc(db, 'artifacts', appId, 'public', 'data', 'campaigns', campaign.id),
+            { soilProbes: nextProbes }
+        );
+    };
+
     const handleSaveCheckup = async (formData) => {
         if (!reviewingLog || !db || !appId || !isRealUser) return;
         setIsSavingCheckup(true);
@@ -183,6 +205,14 @@ const CampaignDashboard = ({
                 photoUrl,
                 reviewerId: user.uid,
                 reviewerName,
+                phase: formData.phase || null,
+                deadCount: typeof formData.deadCount === 'number' ? formData.deadCount : null,
+                halfAliveCount: typeof formData.halfAliveCount === 'number' ? formData.halfAliveCount : null,
+                sunlightSpringPct: typeof formData.sunlightSpringPct === 'number' ? formData.sunlightSpringPct : null,
+                sunlightSummerPct: typeof formData.sunlightSummerPct === 'number' ? formData.sunlightSummerPct : null,
+                weedCompetition: typeof formData.weedCompetition === 'number' ? formData.weedCompetition : null,
+                vigor: formData.vigor || null,
+                weeded15cm: typeof formData.weeded15cm === 'boolean' ? formData.weeded15cm : null,
                 timestamp: serverTimestamp()
             };
 
@@ -538,6 +568,8 @@ const CampaignDashboard = ({
                             logs={filteredLogs}
                             seeds={seeds}
                             checkups={checkups}
+                            canManage={canManage}
+                            onAddSoilProbe={handleAddSoilProbe}
                             onSelectLog={(log) => setSelectedLog(log)}
                             onStartReview={(log) => {
                                 if (!isRealUser) {
@@ -585,6 +617,11 @@ const CampaignDashboard = ({
                                                     <div className="text-left">
                                                         <div className="flex items-center gap-2 flex-wrap">
                                                             <h4 className="font-bold text-slate-200 group-hover:text-white transition-colors uppercase text-sm">{log.seedName}</h4>
+                                                            {log.markerCode && (
+                                                                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-mono font-black text-emerald-300">
+                                                                    {log.markerCode}
+                                                                </span>
+                                                            )}
                                                             {checkupCfg && (
                                                                 <span className={`px-2 py-0.5 rounded-full border text-[9px] font-black uppercase ${checkupCfg.badgeClass}`}>
                                                                     {checkupCfg.shortLabel}
@@ -778,6 +815,11 @@ const CampaignDashboard = ({
                                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
                                             <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Sembrador</p>
                                             <p className="text-sm font-bold text-white">{participants.find(p => p.uid === (selectedLog.ownerId || selectedLog.userId))?.displayName || selectedLog.userName || selectedLog.groupName || 'Anónimo'}</p>
+                                            {selectedLog.sowerExperience && (
+                                                <p className="text-[11px] font-semibold text-emerald-400 mt-0.5">
+                                                    {SOWER_EXPERIENCE_OPTIONS.find((o) => o.id === selectedLog.sowerExperience)?.label || selectedLog.sowerExperience}
+                                                </p>
+                                            )}
                                         </div>
                                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
                                             <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Impacto</p>
@@ -807,6 +849,15 @@ const CampaignDashboard = ({
                                                 </a>
                                             ) : <span className="text-xs text-slate-600">N/D</span>}
                                         </div>
+                                        {selectedLog.markerCode && (
+                                            <div className="bg-white/5 p-4 rounded-2xl border border-emerald-500/20 col-span-2">
+                                                <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Código Físico de Campo</p>
+                                                <p className="text-sm font-mono font-black text-emerald-300">
+                                                    {selectedLog.markerCode}
+                                                    {selectedLog.markerColor ? ` · Color ${selectedLog.markerColor}` : ''}
+                                                </p>
+                                            </div>
+                                        )}
                                     </div>
 
                                     <div className="space-y-4">
@@ -875,20 +926,62 @@ const CampaignDashboard = ({
                                                     {selectedLogCheckups.map((chk) => {
                                                         const cfg = CHECKUP_STATUSES[chk.status];
                                                         const stageLabel = GROWTH_STAGES.find((g) => g.id === chk.growthStage)?.label;
+                                                        const vigorLabel = VIGOR_OPTIONS.find((v) => v.id === chk.vigor)?.label;
                                                         return (
                                                             <div key={chk.id} className="rounded-2xl border border-white/10 bg-slate-950/60 p-4 space-y-2">
                                                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                                                    <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase ${cfg?.badgeClass || 'border-white/10 text-slate-300'}`}>
-                                                                        {cfg?.label || chk.status}
-                                                                    </span>
+                                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                                        {chk.phase && (
+                                                                            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-black uppercase text-emerald-300">
+                                                                                {chk.phase}
+                                                                            </span>
+                                                                        )}
+                                                                        <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase ${cfg?.badgeClass || 'border-white/10 text-slate-300'}`}>
+                                                                            {cfg?.label || chk.status}
+                                                                        </span>
+                                                                    </div>
                                                                     <span className="text-[10px] font-mono text-slate-500">
                                                                         {chk.timestamp?.seconds ? new Date(chk.timestamp.seconds * 1000).toLocaleDateString('es-ES') : 'Reciente'} · {chk.reviewerName || 'Voluntario'}
                                                                     </span>
                                                                 </div>
                                                                 {chk.status === 'alive' && (
                                                                     <p className="text-xs font-bold text-emerald-300">
-                                                                        {chk.survivingCount || 1} plántula(s) viva(s){stageLabel ? ` · ${stageLabel}` : ''}
+                                                                        {chk.survivingCount || 1} plántula(s) viva(s){stageLabel ? ` · ${stageLabel}` : ''}{vigorLabel ? ` · ${vigorLabel}` : ''}
                                                                     </p>
+                                                                )}
+                                                                {((chk.deadCount || 0) > 0 || (chk.halfAliveCount || 0) > 0 || typeof chk.sunlightSpringPct === 'number' || typeof chk.sunlightSummerPct === 'number' || typeof chk.weedCompetition === 'number' || chk.weeded15cm) && (
+                                                                    <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                                                                        {(chk.deadCount || 0) > 0 && (
+                                                                            <span className="rounded-md bg-rose-500/10 px-2 py-0.5 text-rose-300">
+                                                                                Secas: {chk.deadCount}
+                                                                            </span>
+                                                                        )}
+                                                                        {(chk.halfAliveCount || 0) > 0 && (
+                                                                            <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-amber-300">
+                                                                                Medio vivas: {chk.halfAliveCount}
+                                                                            </span>
+                                                                        )}
+                                                                        {typeof chk.sunlightSpringPct === 'number' && (
+                                                                            <span className="rounded-md bg-white/5 px-2 py-0.5 text-slate-300">
+                                                                                Sol prim.: {chk.sunlightSpringPct}%
+                                                                            </span>
+                                                                        )}
+                                                                        {typeof chk.sunlightSummerPct === 'number' && (
+                                                                            <span className="rounded-md bg-white/5 px-2 py-0.5 text-slate-300">
+                                                                                Sol ver.: {chk.sunlightSummerPct}%
+                                                                            </span>
+                                                                        )}
+                                                                        {typeof chk.weedCompetition === 'number' && (
+                                                                            <span className="rounded-md bg-white/5 px-2 py-0.5 text-slate-300">
+                                                                                Herbáceas: Nv.{chk.weedCompetition}
+                                                                            </span>
+                                                                        )}
+                                                                        {chk.weeded15cm && (
+                                                                            <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+                                                                                Escarda abril
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
                                                                 )}
                                                                 {chk.causes?.length > 0 && (
                                                                     <div className="flex flex-wrap gap-1.5">
@@ -992,6 +1085,7 @@ const CampaignDashboard = ({
             {reviewingLog && (
                 <CheckupFormModal
                     log={reviewingLog}
+                    previousCheckups={checkups.filter((c) => c.logId === reviewingLog.id)}
                     onClose={() => setReviewingLog(null)}
                     onSave={handleSaveCheckup}
                     isSaving={isSavingCheckup}

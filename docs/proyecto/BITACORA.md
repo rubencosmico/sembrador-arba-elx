@@ -1,5 +1,64 @@
 # Bitácora Técnica del Proyecto
 
+## [2026-12-05] — Implementación Completa Etapa 4 (`P0`–`P2`), Emulador Local de Reglas, Manual y Actualización GCS (`feature/semillistas-knowledge-base`)
+
+### Resumen de la Sesión
+Se completó íntegramente en la rama `feature/semillistas-knowledge-base` toda la hoja de ruta técnica de Semillistas × ARBA Elx (`P0.1`–`P0.3`, `P1.1`–`P1.2`, `P2.A`–`P2.C`), junto con el entorno local del **emulador de Firestore + suite `@firebase/rules-unit-testing`**, la actualización de [manual_sembrador.md](file:///home/ruben/dev/sembrador-arba-elx/doc/manual_sembrador.md), la actualización de `@google-cloud/storage` (`7.18.0` → `7.22.0`) y el push inicial a `origin/feature/semillistas-knowledge-base` para despliegue Preview en Vercel. `main` y Firebase producción (`arba-elx-siembra`) se mantienen intactos a la espera de re-autenticar Firebase CLI (`firebase login --reauth`) y desplegar `firestore.rules`.
+
+### Cambios Implementados
+- **Manual de Usuario (`c8f7eba`, `c7c702e`) — [manual_sembrador.md](file:///home/ruben/dev/sembrador-arba-elx/doc/manual_sembrador.md):**
+  - Guía actualizada con jornada privada de pruebas, modo serie (*sticky*), marcaje físico `AA-MM-T-NNN`, Web NFC, GNSS RTK/Diana `< 1 m`, Botón Rojo, trazabilidad de lotes/priming y calculadoras científicas SeedLab.
+- **Prioridad P0 (`a9209b4`, `7b0bce1`, `b5b6d4d`, `0f35ea1`):**
+  - **P0.1:** Ampliado [seedProtocolsCatalog.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/seedProtocolsCatalog.js) a 19 especies mediterráneas con datos reales de laboratorio Semillistas, profundidad, preferencia lumínica e identificación cotiledonar.
+  - **P0.2:** Puente GPS ↔ código físico `AA-MM-T-NNN`, `Pino muerto / Rama caída`, `Sur con techo`, alerta anti-hidrogel, modo *sticky* y `sowerExperience` en [SowingForm.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/SowingForm.jsx) / [SowerView.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/SowerView.jsx).
+  - **Emulador local de reglas (`b5b6d4d`):** Configurado `npm run test:rules` (JRE 21 + `@firebase/rules-unit-testing`) y refactorizado [firestore.rules](file:///home/ruben/dev/sembrador-arba-elx/firestore.rules) manteniendo el contador AST por debajo de 1.000 expresiones.
+  - **P0.3:** Buscador rápido por código físico, revisión 1-toque, `% Emergencia` / `Supervivencia 1` / `Supervivencia 2` (con flujo *Quercus* sin T1), herencia T1→T2, escarda 15 cm y guía offline de cotiledones en [monitoringUtils.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/monitoringUtils.js), [MonitoringRadarView.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/MonitoringRadarView.jsx) y [CheckupFormModal.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/CheckupFormModal.jsx).
+- **Prioridad P1 (`9b5a3f1`, `9fedddd`):**
+  - **P1.1:** Balance hídrico horario Open-Meteo/MeteoElx con escorrentía (`9 / 5 / 2 L/h`), semáforo "Botón Rojo", textura/altitud de parcela y catas de suelo en [hydricBalanceUtils.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/hydricBalanceUtils.js) y `firestore.rules`.
+  - **P1.2:** Trazabilidad completa de lotes (`lotType`, peso total + 50 semillas, `%mcfw`, envase, fecha de priming), alerta de caducidad (60 d) y alerta de choque térmico en pregerminados en [seedLotUtils.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/seedLotUtils.js), [CampaignManager.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/CampaignManager.jsx) y `firestore.rules`.
+- **Prioridad P2 (`479d03d`, `4ac9e84`, `9eedfde`):**
+  - **P2.A:** Calculadoras `%MC` FW/DW (validación de muestra mínima), Microondas 2026 y rehidratación de bellotas ([seedLabCalculators.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/seedLabCalculators.js), [SeedLabCalculatorsPanel.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/SeedLabCalculatorsPanel.jsx)).
+  - **P2.B:** Experimento A/B (`N ≥ 50` hoyos), tenencia/financiación, Plantilla Semillistas CSV S2S y Dossier Markdown ([experimentAndFundingUtils.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/experimentAndFundingUtils.js), [csvUtils.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/csvUtils.js), `CampaignManager.jsx`, `firestore.rules`).
+  - **P2.C:** GNSS RTK (`RTK FIX < 5 cm`, promediado 5 s ponderado, bloqueo RTK opcional), catálogo de marcadores/conos (`markerType`, `markerPlacement`), **Diana Centimétrica QField (`< 1 m`)** y **Web NFC (`NTAG213`)** ([gnssRtkUtils.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/gnssRtkUtils.js), [webNfcUtils.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/webNfcUtils.js), `SowingForm.jsx`, `SowerView.jsx`, `MonitoringRadarView.jsx`, `firestore.rules`).
+- **Mantenimiento Etapa 5 (`5ca4bc2`) — [TODO.md](file:///home/ruben/dev/sembrador-arba-elx/TODO.md):**
+  - Actualizado `@google-cloud/storage` a `7.22.0` (`>= 7.19.0`) y `firebase-admin` a `13.10.0` en `package-lock.json` para checksums CRC32c.
+
+### Verificación
+- `npm run test:rules` (emulador local `demo-arba-elx`): **1/1 archivo, 21/21 tests en verde**, **`0` apariciones** de `maximum of 1000 expressions`.
+- `npm run test:run`: **18/18 archivos de test, 68/68 tests en verde**.
+- `npm run build`: **1575 módulos transformados, PWA generada en `dist/`**.
+
+---
+
+## [2026-11-22] — Base de Conocimiento Científica, de Campo y Tecnología RTK/Marcaje (`feature/semillistas-knowledge-base`)
+
+### Resumen de la Sesión
+Se creó la rama limpia `feature/semillistas-knowledge-base` a partir de `main` y se construyó la base de conocimiento estructurada de siembra directa mediterránea (`docs/conocimiento/`, 11 documentos / 945 líneas) a partir de dos paquetes de fuentes: el acervo completo de la **Asociación Semillistas** (2 manuales PDF + 25 sesiones de formación y tutorización S2S/EURENI) y el cuaderno complementario de **NotebookLM** (52 fuentes técnicas de GNSS RTK, redes NTRIP gratuitas ERVA/IGN, QField, marcaje biodegradable/NFC y economía circular en Elche). No se modificó código de aplicación ni reglas/datos de Firebase.
+
+### Cambios Implementados
+- **Base de Conocimiento Semillistas ([README.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/README.md)):**
+  - [01_fisiologia_humedad_y_priming.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/metodologia/01_fisiologia_humedad_y_priming.md): Fases FI–FII–FIII, `%mcfw` vs `%mcdw`, mejora de lote, Hidropriming (HP) vs Solid Matrix Priming (SMP/CMC) y choque térmico en pregerminación.
+  - [02_protocolo_quercus_bellotas.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/metodologia/02_protocolo_quercus_bellotas.md): Curvas de desecación (< 40 %mcfw), cosecha, microondas, almacenamiento PEbd 1–4 °C, tabla de pregerminados, ventana de lluvia (~100 mm), nodrizas, predación y micorrizas locales.
+  - [03_tutorizacion_campo_y_arba_elx_nv3.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/metodologia/03_tutorizacion_campo_y_arba_elx_nv3.md): Síntesis Nivel 3 (4 sesiones con ARBA Elx y WWF Málaga): marcaje físico (`AA-MM-T-NNN`) vs GPS, luz primaveral vs sombra estival, reactor PVC de hidropriming, escaldado calibrado de algarrobo y especies de Redován (`Periploca angustifolia`, `Withania frutescens`).
+  - [04_transferencia_metodologica_y_clima_nv2.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/metodologia/04_transferencia_metodologica_y_clima_nv2.md): Síntesis Nivel 2 (6 sesiones): diagnóstico del Barranco de Barbasena (Elche), modelo horario de infiltración/escorrentía (`5 L/h` / `2 L/h`), flujo "Botón Rojo", siembra rasa, herramientas y financiación.
+  - [05_novedades_eureni_2026.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/metodologia/05_novedades_eureni_2026.md): Actualizaciones 2026 (7 sesiones EURENI): cajas rígidas herméticas para *Q. ilex*, protocolo microondas refinado ("sin papel + donut + 2 platos"), cosecha separada por árbol madre, maduración artificial de bellotas verdes y mezclas de priming.
+  - [06_biotecnologia_semillas_nv1.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/metodologia/06_biotecnologia_semillas_nv1.md): Síntesis Nivel 1 (8 sesiones): Regla de Harrington, potencial hídrico/O₂/fitocromo, hardware DIY open-source (horno Arduino, cámara, hormigonera peletizadora), salmuera (*Juniperus*) y protocolo de endomicorrizas.
+  - [fichas_tecnicas_semillistas.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/especies/fichas_tecnicas_semillistas.md): Tabla maestra de las 10 especies SeedLab + parámetros de campo + especies adicionales de los cursos.
+- **Tecnología de Campo, RTK y Marcaje Sostenible (`docs/conocimiento/tecnologia_campo/`):**
+  - [01_gnss_rtk_erva_ign_y_qfield.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/tecnologia_campo/01_gnss_rtk_erva_ign_y_qfield.md): Comparativa GNSS RTK low-cost (`u-blox ZED-F9P`, `simpleRTK2B`), estudio bajo dosel (Bene & Tomaštík, 2026), credenciales/parámetros de acceso gratuito a **ERVA** (`icv.gva.es:2101`) e **IGN SPTR**, arquitectura Android Mock Locations, *Seeder Stick* DIY y patrones QField.
+  - [02_marcaje_biodegradable_nfc_y_economia_circular.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/tecnologia_campo/02_marcaje_biodegradable_nfc_y_economia_circular.md): Matriz de balizas/bridas biodegradables (`BioMarker`, `Intermas Solanyl`, `HellermannTyton BDG150`, `FibreStrap`), papel semilla QR, tags **NFC `NTAG213` IP67** y protocolo de economía circular **Fundación Juan Perán (Pikolinos) × Filcor × ARBA Elx**.
+- **Hoja de Ruta de Mejoras para la App:**
+  - [propuestas_mejora_sembrador_arba_elx.md](file:///home/ruben/dev/sembrador-arba-elx/docs/conocimiento/semillistas/mejoras_app/propuestas_mejora_sembrador_arba_elx.md): Plan priorizado (`P0` / `P1` / `P2` + Pilar RTK/NFC) listo para ejecutar sobre `seedProtocolsCatalog.js`, `SowingForm.jsx`, `MonitoringRadarView.jsx`, `CheckupFormModal.jsx`, `monitoringUtils.js`, `CampaignManager.jsx` y `csvUtils.js`.
+
+### Decisiones Técnicas y Entorno
+- **Rama aislada:** Todo el trabajo queda versionado en `feature/semillistas-knowledge-base`, dejando `main` y Firebase producción 100 % intactos.
+- **Skill `notebooklm-skill`:** Enlazada globalmente en `~/.gemini/config/skills/notebooklm-skill`, corregidos bugs de login y captura de respuesta en `auth_manager.py`/`ask_question.py`, y registrado el cuaderno en `library.json` para futuras consultas.
+
+### Verificación
+- Solo cambios documentales en `docs/` (`git status` y `git diff --stat` auditados; cero archivos temporales ni credenciales versionadas).
+
+---
+
 ## [2026-11-18] — Entrega 2 (*Open Seed Lab*) en Producción (`main`): Biblioteca Pública de Protocolos, Reglas, Modo Taller y Procedencia Genética
 
 ### Resumen de la Sesión
