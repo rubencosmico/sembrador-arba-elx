@@ -1,0 +1,242 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { beforeAll, beforeEach, afterAll, describe, it } from 'vitest';
+import {
+    initializeTestEnvironment,
+    assertSucceeds,
+    assertFails
+} from '@firebase/rules-unit-testing';
+import { doc, setDoc, updateDoc, deleteField, Timestamp } from 'firebase/firestore';
+
+const PROJECT_ID = 'demo-arba-elx';
+const APP_ID = 'arba-elx';
+const RULES_PATH = path.resolve(process.cwd(), 'firestore.rules');
+
+const REAL_USER_CLAIMS = { firebase: { sign_in_provider: 'google.com' } };
+const ANON_USER_CLAIMS = { firebase: { sign_in_provider: 'anonymous' } };
+
+const logDocPath = (logId) =>
+    `artifacts/${APP_ID}/public/data/logs/${logId}`;
+
+const campaignDocPath = (campId) =>
+    `artifacts/${APP_ID}/public/data/campaigns/${campId}`;
+
+const makeBaseLog = (userId = 'sower-1') => ({
+    campaignId: 'camp-1',
+    seedId: 'seed-1',
+    seedName: 'Quercus ilex',
+    holeCount: 1,
+    quantity: '2',
+    microsite: 'Pino muerto / Rama caída',
+    orientation: 'Sur con techo',
+    withSubstrate: false,
+    withProtector: true,
+    notes: 'Siembra experimental',
+    location: { lat: 38.2661, lng: -0.6865, acc: 1.2 },
+    photoUrl: null,
+    syncStatus: 'synced',
+    groupId: `user_${userId}`,
+    groupName: 'Sembrador',
+    userId,
+    ownerId: userId,
+    userName: 'Rubén',
+    timestamp: Timestamp.now()
+});
+
+describe('Firestore Security Rules — logs P0.2 & AST limits', () => {
+    let testEnv;
+
+    beforeAll(async () => {
+        const rules = fs.readFileSync(RULES_PATH, 'utf8');
+        testEnv = await initializeTestEnvironment({
+            projectId: PROJECT_ID,
+            firestore: {
+                host: '127.0.0.1',
+                port: 8088,
+                rules
+            }
+        });
+    });
+
+    beforeEach(async () => {
+        await testEnv.clearFirestore();
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            const adminDb = ctx.firestore();
+            await setDoc(doc(adminDb, campaignDocPath('camp-1')), {
+                name: 'Jornada Test',
+                status: 'active',
+                visibility: 'public',
+                ownerId: 'owner-1',
+                participants: ['owner-1', 'sower-1', 'reviewer-1'],
+                createdAt: Timestamp.now()
+            });
+        });
+    });
+
+    afterAll(async () => {
+        if (testEnv) {
+            await testEnv.cleanup();
+        }
+    });
+
+    it('allows real participant to create log with P0.2 fields (markerCode, markerColor, sowerExperience)', async () => {
+        const db = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            setDoc(doc(db, logDocPath('log-p02')), {
+                ...makeBaseLog('sower-1'),
+                markerCode: '26-12-P-001',
+                markerColor: 'Naranja',
+                sowerExperience: 'tecnico'
+            })
+        );
+    });
+
+    it('preserves backward compatibility when omitting P0.2 fields or setting them to null', async () => {
+        const db = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(setDoc(doc(db, logDocPath('log-omitted')), makeBaseLog('sower-1')));
+        await assertSucceeds(
+            setDoc(doc(db, logDocPath('log-nullable')), {
+                ...makeBaseLog('sower-1'),
+                markerCode: null,
+                markerColor: null,
+                sowerExperience: null
+            })
+        );
+    });
+
+    it('rejects invalid P0.2 values and leaked client helper fields', async () => {
+        const db = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+
+        await assertFails(
+            setDoc(doc(db, logDocPath('bad-exp')), {
+                ...makeBaseLog('sower-1'),
+                sowerExperience: 'experto'
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(db, logDocPath('bad-code-len')), {
+                ...makeBaseLog('sower-1'),
+                markerCode: 'X'.repeat(41)
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(db, logDocPath('bad-color-len')), {
+                ...makeBaseLog('sower-1'),
+                markerColor: 'Y'.repeat(31)
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(db, logDocPath('leaked-helper')), {
+                ...makeBaseLog('sower-1'),
+                markerTreatmentCode: 'P'
+            })
+        );
+    });
+
+    it('allows log owner to update markerCode, markerColor and sowerExperience', async () => {
+        const db = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+        const ref = doc(db, logDocPath('log-own-update'));
+        await assertSucceeds(setDoc(ref, makeBaseLog('sower-1')));
+
+        await assertSucceeds(
+            updateDoc(ref, {
+                markerCode: '26-12-C-008',
+                markerColor: 'Azul',
+                sowerExperience: 'voluntario',
+                updatedAt: Timestamp.now()
+            })
+        );
+    });
+
+    it('allows non-owner reviewer to update only checkup summary fields (verifies canUpdateLog AST budget)', async () => {
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), logDocPath('log-checkup')), {
+                ...makeBaseLog('sower-1'),
+                markerCode: '26-12-P-002',
+                markerColor: 'Amarillo',
+                sowerExperience: 'tecnico'
+            });
+        });
+
+        const reviewerDb = testEnv.authenticatedContext('reviewer-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            updateDoc(doc(reviewerDb, logDocPath('log-checkup')), {
+                lastCheckupStatus: 'alive',
+                lastCheckupAt: Timestamp.now(),
+                lastSurvivingCount: 2,
+                lastGrowthStage: 'cotyledons',
+                checkupCount: 1,
+                lastCheckupBy: 'Revisor',
+                updatedAt: Timestamp.now()
+            })
+        );
+    });
+
+    it('prevents non-owner reviewer from modifying sowing marker fields', async () => {
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), logDocPath('log-protected')), {
+                ...makeBaseLog('sower-1'),
+                markerCode: '26-12-P-003'
+            });
+        });
+
+        const reviewerDb = testEnv.authenticatedContext('reviewer-1', REAL_USER_CLAIMS).firestore();
+        await assertFails(
+            updateDoc(doc(reviewerDb, logDocPath('log-protected')), {
+                markerCode: '26-12-P-999'
+            })
+        );
+    });
+
+    it('blocks anonymous user from creating a log in a modern campaign', async () => {
+        const anonDb = testEnv.authenticatedContext('anon-1', ANON_USER_CLAIMS).firestore();
+        await assertFails(setDoc(doc(anonDb, logDocPath('log-anon')), makeBaseLog('anon-1')));
+    });
+
+    it('allows non-owner campaign manager to perform worst-case full-log sowing update under AST budget', async () => {
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), logDocPath('log-mgr-update')), makeBaseLog('sower-1'));
+        });
+
+        const managerDb = testEnv.authenticatedContext('owner-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            updateDoc(doc(managerDb, logDocPath('log-mgr-update')), {
+                holeCount: 3,
+                microsite: 'Nodriza Viva',
+                orientation: 'Este',
+                withSubstrate: true,
+                withProtector: false,
+                quantity: '4',
+                markerCode: '26-12-P-099',
+                markerColor: 'Verde',
+                sowerExperience: 'tecnico',
+                notes: 'Editado completo por coordinador de jornada',
+                location: { lat: 38.2662, lng: -0.6866, acc: 0.8 },
+                photoUrl: 'https://example.com/p.jpg',
+                syncStatus: 'synced',
+                updatedAt: Timestamp.now()
+            })
+        );
+    });
+
+    it('allows deleting legacy photo field on update while blocking adding it', async () => {
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), logDocPath('log-legacy')), {
+                ...makeBaseLog('sower-1'),
+                photo: 'data:image/jpeg;base64,abc'
+            });
+        });
+
+        const ownerDb = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+        const ref = doc(ownerDb, logDocPath('log-legacy'));
+
+        await assertSucceeds(updateDoc(ref, { photo: deleteField() }));
+
+        const freshRef = doc(ownerDb, logDocPath('log-no-legacy-add'));
+        await assertSucceeds(setDoc(freshRef, makeBaseLog('sower-1')));
+        await assertFails(updateDoc(freshRef, { photo: 'data:image/jpeg;base64,xyz' }));
+    });
+});

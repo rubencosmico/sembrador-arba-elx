@@ -38,7 +38,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './vitest.setup.js',
     css: true,
-    exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**', 'tests/acceptance/**', '**/.features-gen/**'],
+    exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**', 'tests/acceptance/**', 'tests/rules/**', '**/.features-gen/**'],
   },
   build: {
     rollupOptions: {
