@@ -106,12 +106,28 @@ describe('SeedLabView', () => {
         expect(screen.getByText('Acebuche')).toBeInTheDocument();
         expect(screen.queryByText('Algarrobo')).not.toBeInTheDocument();
 
+        fireEvent.change(searchInput, { target: { value: '' } });
         fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
-        const workshopButtons = screen.getAllByRole('button', { name: /Ver Receta Paso a Paso/i });
-        fireEvent.click(workshopButtons[0]);
+        fireEvent.change(searchInput, { target: { value: '5 acículas' } });
+        expect(screen.getByText('Araar / Ciprés de Cartagena')).toBeInTheDocument();
+        expect(screen.queryByText('Algarrobo')).not.toBeInTheDocument();
+
+        fireEvent.change(searchInput, { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: 'En ensayo' }));
+        expect(screen.getByText('Albaida')).toBeInTheDocument();
+        expect(screen.getByText('Cornical')).toBeInTheDocument();
+        expect(screen.getByText('Cornicabra')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Todos' }));
+        fireEvent.change(searchInput, { target: { value: 'Araar' } });
+        fireEvent.click(screen.getByRole('button', { name: /Ver Receta Paso a Paso/i }));
 
         expect(screen.getByText('Modo Taller Paso a Paso')).toBeInTheDocument();
         expect(screen.getByText('1. Escarificación / Limpieza de cubierta')).toBeInTheDocument();
+        expect(screen.getByText('Profundidad siembra')).toBeInTheDocument();
+        expect(screen.getByText('Luz y micrositio')).toBeInTheDocument();
+        expect(screen.getByText('Identificación de plántula en campo (cotiledones)')).toBeInTheDocument();
+        expect(screen.getByText(/Exactamente 5 acículas cotiledonares/)).toBeInTheDocument();
     });
 
     it('allows authenticated volunteer to contribute a community protocol', async () => {
@@ -169,8 +185,10 @@ describe('SeedLabView', () => {
         );
 
         expect(screen.getByText('Cornicabra')).toBeInTheDocument();
-        const verifyBtn = screen.getByRole('button', { name: /Verificar Protocolo/i });
-        fireEvent.click(verifyBtn);
+        expect(screen.getByText('Albaida')).toBeInTheDocument();
+        const verifyBtns = screen.getAllByRole('button', { name: /Verificar Protocolo/i });
+        expect(verifyBtns).toHaveLength(1);
+        fireEvent.click(verifyBtns[0]);
 
         await waitFor(() => {
             expect(firestore.updateDoc).toHaveBeenCalledWith(

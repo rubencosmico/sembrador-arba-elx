@@ -245,7 +245,7 @@ describe('CampaignManager', () => {
         const speciesInput = screen.getByPlaceholderText('Ej: Encina, Algarrobo...');
         const treatmentInput = screen.getByPlaceholderText('Ej: Lijada, Hidropriming...');
         expect(speciesInput.value).toBe('Algarrobo');
-        expect(treatmentInput.value).toBe('Escarificación mecánica/térmica + Hidratación 24h');
+        expect(treatmentInput.value).toBe("Escaldado 150 ml/30 sem. (o H₂SO₄ 90') + HP 2 d RA (secar antes de G0)");
 
         fireEvent.change(screen.getByPlaceholderText('Procedencia genética (ej: Serra del Molar)'), {
             target: { value: 'Serra del Molar' }
@@ -265,7 +265,7 @@ describe('CampaignManager', () => {
                 expect.objectContaining({
                     campaignId: 'camp-1',
                     species: 'Algarrobo',
-                    treatment: 'Escarificación mecánica/térmica + Hidratación 24h',
+                    treatment: "Escaldado 150 ml/30 sem. (o H₂SO₄ 90') + HP 2 d RA (secar antes de G0)",
                     protocolId: 'proto-ceratonia-siliqua',
                     originLocation: 'Serra del Molar',
                     harvestYear: '2026',

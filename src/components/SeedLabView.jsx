@@ -5,11 +5,12 @@ import {
 import {
     ArrowLeft, Search, FlaskConical, CheckCircle2, Droplets,
     Calendar, Plus, X, Sprout, ClipboardCheck, ShieldCheck,
-    Sparkles, BookOpen
+    Sparkles, BookOpen, Sun, Ruler, Eye
 } from 'lucide-react';
 import {
     DORMANCY_TYPES,
     getDormancyInfo,
+    getSunlightInfo,
     mergeProtocolsWithCommunity,
     computeProtocolFieldStats
 } from '../utils/seedProtocolsCatalog';
@@ -122,7 +123,11 @@ const SeedLabView = ({
                 protocol.family,
                 protocol.summaryRecipe,
                 protocol.scarification,
-                protocol.stratification
+                protocol.stratification,
+                protocol.sowingDepthCm,
+                protocol.cotyledonIdTip,
+                protocol.workshopTips,
+                ...(protocol.keywords || [])
             ]
                 .filter(Boolean)
                 .join(' ')
@@ -392,6 +397,7 @@ const SeedLabView = ({
                         {filteredProtocols.map((protocol) => {
                             const isVerified = protocol.status === 'verified';
                             const dormancyMeta = getDormancyInfo(protocol.dormancyType);
+                            const sunlightMeta = getSunlightInfo(protocol.sunlightPreference);
                             const stats = statsById[protocol.id] || {
                                 lotCount: 0,
                                 totalSownLogs: 0,
@@ -449,6 +455,18 @@ const SeedLabView = ({
                                                 <Droplets size={12} />
                                                 <span>💧 {protocol.hydrationHours ?? 0}h</span>
                                             </span>
+                                            {protocol.sowingDepthCm && (
+                                                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 inline-flex items-center gap-1">
+                                                    <Ruler size={12} />
+                                                    <span>{protocol.sowingDepthCm}</span>
+                                                </span>
+                                            )}
+                                            {sunlightMeta && (
+                                                <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-200 border border-amber-500/20 inline-flex items-center gap-1">
+                                                    <Sun size={12} />
+                                                    <span>{sunlightMeta.shortLabel}</span>
+                                                </span>
+                                            )}
                                         </div>
 
                                         <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-3.5">
@@ -578,6 +596,45 @@ const SeedLabView = ({
                             </div>
                         </div>
 
+                        {(selectedProtocol.sowingDepthCm ||
+                            selectedProtocol.germinationType ||
+                            selectedProtocol.sunlightPreference ||
+                            selectedProtocol.storageLongevityMonths != null ||
+                            selectedProtocol.primingShelfLifeDays != null) && (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                                {selectedProtocol.sowingDepthCm && (
+                                    <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
+                                        <span className="block text-[10px] text-slate-400 uppercase font-black">Profundidad siembra</span>
+                                        <span className="font-bold text-emerald-300">{selectedProtocol.sowingDepthCm}</span>
+                                    </div>
+                                )}
+                                {selectedProtocol.germinationType && (
+                                    <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
+                                        <span className="block text-[10px] text-slate-400 uppercase font-black">Germinación</span>
+                                        <span className="font-bold text-white capitalize">{selectedProtocol.germinationType}</span>
+                                    </div>
+                                )}
+                                {getSunlightInfo(selectedProtocol.sunlightPreference) && (
+                                    <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 col-span-2 sm:col-span-1">
+                                        <span className="block text-[10px] text-slate-400 uppercase font-black">Luz y micrositio</span>
+                                        <span className="font-bold text-amber-200">{getSunlightInfo(selectedProtocol.sunlightPreference).label}</span>
+                                    </div>
+                                )}
+                                {selectedProtocol.storageLongevityMonths != null && (
+                                    <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
+                                        <span className="block text-[10px] text-slate-400 uppercase font-black">Viabilidad almacén</span>
+                                        <span className="font-bold text-white">{selectedProtocol.storageLongevityMonths} meses</span>
+                                    </div>
+                                )}
+                                {selectedProtocol.primingShelfLifeDays != null && (
+                                    <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
+                                        <span className="block text-[10px] text-slate-400 uppercase font-black">Caducidad priming</span>
+                                        <span className="font-bold text-amber-300">{selectedProtocol.primingShelfLifeDays} días</span>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         <div className="space-y-3">
                             <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">
                                 Checklist interactivo de preparación
@@ -611,6 +668,18 @@ const SeedLabView = ({
                             })}
                         </div>
 
+                        {selectedProtocol.cotyledonIdTip && (
+                            <div className="bg-teal-500/10 border border-teal-500/25 rounded-2xl p-4">
+                                <div className="text-[10px] font-black uppercase tracking-widest text-teal-300 mb-1 flex items-center gap-1.5">
+                                    <Eye size={13} />
+                                    <span>Identificación de plántula en campo (cotiledones)</span>
+                                </div>
+                                <p className="text-xs text-teal-100/90 leading-relaxed">
+                                    {selectedProtocol.cotyledonIdTip}
+                                </p>
+                            </div>
+                        )}
+
                         {selectedProtocol.workshopTips && (
                             <div className="bg-amber-500/10 border border-amber-500/25 rounded-2xl p-4">
                                 <div className="text-[10px] font-black uppercase tracking-widest text-amber-300 mb-1">
@@ -622,9 +691,21 @@ const SeedLabView = ({
                             </div>
                         )}
 
-                        <div className="flex items-center justify-between text-xs text-slate-400 pt-2 border-t border-slate-800">
-                            <span>Autoría: {selectedProtocol.authorName || 'Comunidad ARBA'}</span>
-                            <span>Latencia: {getDormancyInfo(selectedProtocol.dormancyType).label}</span>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-400 pt-2 border-t border-slate-800">
+                            <div className="space-y-0.5">
+                                <span className="block">Autoría: {selectedProtocol.authorName || 'Comunidad ARBA'}</span>
+                                {selectedProtocol.sourceRef && (
+                                    <span className="block text-[11px] text-slate-500">Fuente: {selectedProtocol.sourceRef}</span>
+                                )}
+                            </div>
+                            <div className="sm:text-right space-y-0.5">
+                                <span className="block">Latencia: {getDormancyInfo(selectedProtocol.dormancyType).label}</span>
+                                {selectedProtocol.referenceMaxSurvivalPct != null && (
+                                    <span className="block text-[11px] text-emerald-400/90 font-semibold">
+                                        Supervivencia ref. esperada: ~{selectedProtocol.referenceMaxSurvivalPct}%
+                                    </span>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>
