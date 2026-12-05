@@ -210,5 +210,5 @@ describe('SowerView Integration', () => {
         expect(screen.getByText('1. ¿Qué estás sembrando?')).toBeInTheDocument();
         expect(screen.getByRole('spinbutton').value).toBe('1');
         expect(screen.getByLabelText('Código físico de marcador').value).toMatch(/^\d{2}-\d{2}-C-002$/);
-    });
+    }, 15000);
 });

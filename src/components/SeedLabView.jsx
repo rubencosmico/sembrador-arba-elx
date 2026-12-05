@@ -5,7 +5,7 @@ import {
 import {
     ArrowLeft, Search, FlaskConical, CheckCircle2, Droplets,
     Calendar, Plus, X, Sprout, ClipboardCheck, ShieldCheck,
-    Sparkles, BookOpen, Sun, Ruler, Eye
+    Sparkles, BookOpen, Sun, Ruler, Eye, Calculator
 } from 'lucide-react';
 import {
     DORMANCY_TYPES,
@@ -14,6 +14,7 @@ import {
     mergeProtocolsWithCommunity,
     computeProtocolFieldStats
 } from '../utils/seedProtocolsCatalog';
+import SeedLabCalculatorsPanel from './SeedLabCalculatorsPanel';
 
 const INITIAL_FORM_STATE = {
     commonName: '',
@@ -50,6 +51,7 @@ const SeedLabView = ({
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [verifyingId, setVerifyingId] = useState(null);
     const [submitError, setSubmitError] = useState('');
+    const [showCalculators, setShowCalculators] = useState(false);
 
     useEffect(() => {
         if (!db || !appId) {
@@ -298,6 +300,18 @@ const SeedLabView = ({
                             <span className="text-amber-400 font-bold">{communityCount} en ensayo</span>
                         </div>
                         <button
+                            type="button"
+                            onClick={() => setShowCalculators((prev) => !prev)}
+                            aria-pressed={showCalculators}
+                            className={`font-black text-xs uppercase tracking-wider px-4 py-3 rounded-2xl border flex items-center gap-2 transition-all ${showCalculators
+                                ? 'bg-teal-500 text-slate-950 border-transparent shadow-lg shadow-teal-500/20'
+                                : 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border-slate-700'
+                                }`}
+                        >
+                            <Calculator size={16} />
+                            <span>Calculadoras Lab</span>
+                        </button>
+                        <button
                             onClick={handleOpenCreate}
                             className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider px-5 py-3 rounded-2xl shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition-all active:scale-95"
                         >
@@ -309,6 +323,8 @@ const SeedLabView = ({
             </header>
 
             <main className="max-w-7xl mx-auto px-6 pt-8 space-y-8">
+                {showCalculators && <SeedLabCalculatorsPanel />}
+
                 {/* Search and Filters */}
                 <section className="bg-slate-800/40 border border-slate-700/60 rounded-3xl p-5 space-y-4">
                     <div className="relative">

@@ -202,4 +202,32 @@ describe('SeedLabView', () => {
             );
         });
     });
+
+    it('opens scientific SeedLab calculators (%MC FW/DW, Microwave 2026 and acorn rehydration)', () => {
+        render(
+            <SeedLabView
+                db={mockDb}
+                appId={mockAppId}
+                user={{ uid: 'user-1', displayName: 'Elena', isAnonymous: false }}
+                userProfile={{ displayName: 'Elena' }}
+                isSuperAdmin={false}
+                onBack={vi.fn()}
+                onLoginClick={vi.fn()}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Calculadoras Lab/i }));
+        expect(screen.getByText('Calculadoras de Laboratorio SeedLab')).toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText('Peso húmedo PH (g)'), { target: { value: '10' } });
+        fireEvent.change(screen.getByLabelText('Peso seco PS (g)'), { target: { value: '8' } });
+        expect(screen.getByText(/Muestra insuficiente/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Microondas 2026' }));
+        expect(screen.getByText(/Peso constante alcanzado/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Rehidratación Bellotas' }));
+        expect(screen.getByText('Plan de Rehidratación')).toBeInTheDocument();
+        expect(screen.getByText(/23\.3 días/)).toBeInTheDocument();
+    });
 });
