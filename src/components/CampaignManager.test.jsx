@@ -361,4 +361,86 @@ describe('CampaignManager', () => {
             );
         });
     });
+
+    it('renders Experiment A/B progress, funding KPIs, and triggers Semillistas template & dossier exports', async () => {
+        const expCampaignDoc = {
+            id: 'camp-1',
+            data: () => ({
+                name: 'Jornada Experimental Barbasena',
+                status: 'active',
+                visibility: 'public',
+                ownerId: 'owner-1',
+                coordinators: [],
+                participants: ['owner-1'],
+                experimentType: 'priming_vs_control',
+                experimentTargetN: 50,
+                landTenure: 'public',
+                volunteerHours: 20,
+                totalBudgetEur: 200
+            })
+        };
+
+        firestore.onSnapshot.mockImplementation((target, cb) => {
+            if (typeof target === 'string' && target.endsWith('/campaigns')) {
+                cb({ docs: [expCampaignDoc] });
+            } else if (typeof target === 'string' && target.endsWith('/seeds')) {
+                cb({
+                    docs: [
+                        { id: 's-ctrl', data: () => ({ species: 'Retama', lotType: 'control', totalQuantity: 100, userAssignments: [] }) },
+                        { id: 's-hp', data: () => ({ species: 'Retama', lotType: 'hydropriming', totalQuantity: 100, userAssignments: [] }) }
+                    ]
+                });
+            } else if (typeof target === 'string' && target.endsWith('/logs')) {
+                cb({
+                    docs: [
+                        { id: 'l-ctrl', data: () => ({ seedId: 's-ctrl', seedName: 'Retama', holeCount: 50, timestamp: { seconds: 100 } }) },
+                        { id: 'l-hp', data: () => ({ seedId: 's-hp', seedName: 'Retama', holeCount: 50, lastCheckupStatus: 'alive', lastSurvivingCount: 25, timestamp: { seconds: 200 } }) }
+                    ]
+                });
+            } else {
+                cb({ docs: [] });
+            }
+            return vi.fn();
+        });
+
+        const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
+        const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+        render(
+            <CampaignManager
+                db={mockDb}
+                appId={mockAppId}
+                user={mockUser}
+                isSuperAdmin={false}
+                initialCampaignId="camp-1"
+                onBack={vi.fn()}
+                onNavigate={vi.fn()}
+            />
+        );
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Jornada Experimental Barbasena' })).toBeInTheDocument();
+        });
+
+        fireEvent.change(screen.getByLabelText('Tenencia del Terreno'), { target: { value: 'private' } });
+        expect(firestore.updateDoc).toHaveBeenCalledWith(
+            'artifacts/test-app/public/data/campaigns/camp-1',
+            { landTenure: 'private' }
+        );
+
+        fireEvent.click(screen.getByText('Datos'));
+
+        expect(await screen.findByText(/Progreso Experimento A\/B/)).toBeInTheDocument();
+        expect(screen.getByText('1/1 especies listas')).toBeInTheDocument();
+        expect(screen.getByText('Evidencias Financiación y Coste Real')).toBeInTheDocument();
+        expect(screen.getByText('2 €')).toBeInTheDocument();
+        expect(screen.getByText('8 €')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Plantilla Semillistas/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Dossier Financiación/i }));
+        expect(createObjectUrlSpy).toHaveBeenCalledTimes(2);
+
+        createObjectUrlSpy.mockRestore();
+        revokeObjectUrlSpy.mockRestore();
+    });
 });

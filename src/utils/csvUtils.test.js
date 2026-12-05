@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { generateLogCSV, generateLogGeoJSON } from './csvUtils';
+import {
+    generateLogCSV,
+    generateLogGeoJSON,
+    generateSemillistasTemplateCSV,
+    generateFundingDossierMarkdown
+} from './csvUtils';
 
 describe('generateLogCSV', () => {
     it('generates correct CSV headers and data including checkup status', () => {
@@ -92,5 +97,82 @@ describe('generateLogGeoJSON', () => {
         expect(geo.features[0].properties.markerCode).toBe('26-12-P-014');
         expect(geo.features[0].properties.markerColor).toBe('Naranja');
         expect(geo.features[0].properties.sowerExperience).toBe('voluntario');
+    });
+});
+
+describe('Semillistas S2S Template & Funding Dossier exporters', () => {
+    it('exports standardized Semillistas S2S template CSV with parcel metadata and T1/T2 checkup columns', () => {
+        const campaign = {
+            name: 'Barranco de Barbasena',
+            organizationName: 'ARBA Elx',
+            soilTexture: 'arenoso',
+            altitudeMeters: 150,
+            experimentType: 'priming_vs_control'
+        };
+        const seeds = [{ id: 's1', species: 'Retama sphaerocarpa', lotType: 'hydropriming', originLocation: 'Elche' }];
+        const logs = [{
+            id: 'l1',
+            seedId: 's1',
+            seedName: 'Retama sphaerocarpa',
+            holeCount: 1,
+            quantity: '4',
+            markerCode: '26-12-P-001',
+            markerColor: 'Amarillo',
+            microsite: 'Nodriza Viva',
+            orientation: 'Sur con techo',
+            sowerExperience: 'tecnico',
+            location: { lat: 38.26, lng: -0.68 }
+        }];
+        const checkups = [{
+            logId: 'l1',
+            phase: 'T2',
+            status: 'alive',
+            survivingCount: 3,
+            deadCount: 1,
+            halfAliveCount: 0,
+            sunlightSpringPct: 75,
+            sunlightSummerPct: 50,
+            weedCompetition: 1,
+            vigor: 'normal',
+            weeded15cm: true,
+            causes: ['rabbit'],
+            timestamp: { seconds: 1700000000 }
+        }];
+
+        const csv = generateSemillistasTemplateCSV(campaign, logs, seeds, checkups);
+        expect(csv).toContain('# Semillistas S2S Parcela,"Barranco de Barbasena"');
+        expect(csv).toContain('Codigo_Fisico,Color_Marcador,Especie,Tipo_Lote');
+        expect(csv).toContain('"26-12-P-001","Amarillo","Retama sphaerocarpa","hydropriming"');
+        expect(csv).toContain(',4,3,1,0,"T2","alive",75,50,');
+    });
+
+    it('exports funding evidence Markdown dossier with cost KPIs and geotagged photo table', () => {
+        const campaign = {
+            name: 'Sierra de Crevillent',
+            landTenure: 'public',
+            agreementRef: 'CONV-2026',
+            areaHa: 2.0,
+            volunteerCount: 10,
+            volunteerHours: 40,
+            totalBudgetEur: 500
+        };
+        const logs = [{
+            id: 'l1',
+            markerCode: '26-12-P-001',
+            seedName: 'Quercus ilex',
+            holeCount: 10,
+            quantity: '1',
+            lastCheckupStatus: 'alive',
+            lastSurvivingCount: 5,
+            location: { lat: 38.25, lng: -0.71 },
+            photoUrl: 'https://example.com/q1.jpg'
+        }];
+
+        const md = generateFundingDossierMarkdown(campaign, logs, [], []);
+        expect(md).toContain('# Dossier de Evidencias — Sierra de Crevillent');
+        expect(md).toContain('**Tenencia del terreno:** public (Ref. convenio: CONV-2026)');
+        expect(md).toContain('**Coste por golpe:** 50 €');
+        expect(md).toContain('**Coste por plántula establecida:** 100 €');
+        expect(md).toContain('https://example.com/q1.jpg');
     });
 });

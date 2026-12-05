@@ -69,6 +69,14 @@ service cloud.firestore {
     //   - soilTexture: string | null (optional, 'arenoso' | 'francoarenoso' | 'franco' | 'francoarcilloso')
     //   - altitudeMeters: number | null (optional, 0..4000)
     //   - soilProbes: list | null (optional, <= 50 items)
+    //   - experimentType: string | null (optional, 'none' | 'priming_vs_control' | 'weeding_april' | 'sowing_date' | 'microsite')
+    //   - experimentTargetN: int | null (optional, 1..10000)
+    //   - landTenure: string | null (optional, 'public' | 'private' | 'mixed')
+    //   - agreementRef: string | null (optional, <= 200 chars)
+    //   - volunteerCount: int | null (optional, 0..100000)
+    //   - volunteerHours: number | null (optional, 0..1000000)
+    //   - areaHa: number | null (optional, 0..100000)
+    //   - totalBudgetEur: number | null (optional, 0..100000000)
     //   - createdAt: timestamp (optional on legacy, required on create; immutable)
     //
     // Collection: artifacts/{appId}/public/data/seeds/{seedId}
@@ -411,6 +419,25 @@ service cloud.firestore {
              (coords is map && isValidCoordinatesMap(coords));
     }
 
+    function isValidCampaignExperimentFunding(data) {
+      let experimentType = data.get('experimentType', null);
+      let experimentTargetN = data.get('experimentTargetN', null);
+      let landTenure = data.get('landTenure', null);
+      let agreementRef = data.get('agreementRef', null);
+      let volunteerCount = data.get('volunteerCount', null);
+      let volunteerHours = data.get('volunteerHours', null);
+      let areaHa = data.get('areaHa', null);
+      let totalBudgetEur = data.get('totalBudgetEur', null);
+      return experimentType in [null, 'none', 'priming_vs_control', 'weeding_april', 'sowing_date', 'microsite'] &&
+             (experimentTargetN == null || (experimentTargetN is int && experimentTargetN >= 1 && experimentTargetN <= 10000)) &&
+             landTenure in [null, 'public', 'private', 'mixed'] &&
+             (agreementRef == null || (agreementRef is string && agreementRef.size() <= 200)) &&
+             (volunteerCount == null || (volunteerCount is int && volunteerCount >= 0 && volunteerCount <= 100000)) &&
+             (volunteerHours == null || (volunteerHours is number && volunteerHours >= 0 && volunteerHours <= 1000000)) &&
+             (areaHa == null || (areaHa is number && areaHa >= 0 && areaHa <= 100000)) &&
+             (totalBudgetEur == null || (totalBudgetEur is number && totalBudgetEur >= 0 && totalBudgetEur <= 100000000));
+    }
+
     function isValidCampaign(data) {
       let desc = data.get('description', null);
       let ownerId = data.get('ownerId', null);
@@ -424,7 +451,9 @@ service cloud.firestore {
                'name', 'description', 'createdAt', 'status', 'visibility',
                'ownerId', 'coordinators', 'participants', 'coordinates',
                'organizationName', 'locationName', 'biome',
-               'soilTexture', 'altitudeMeters', 'soilProbes'
+               'soilTexture', 'altitudeMeters', 'soilProbes',
+               'experimentType', 'experimentTargetN', 'landTenure', 'agreementRef',
+               'volunteerCount', 'volunteerHours', 'areaHa', 'totalBudgetEur'
              ]) &&
              data.keys().hasAll(['name', 'status']) &&
              data.name is string && data.name.size() <= 200 &&
@@ -441,6 +470,7 @@ service cloud.firestore {
              soilTexture in [null, 'arenoso', 'francoarenoso', 'franco', 'francoarcilloso'] &&
              (altitudeMeters == null || (altitudeMeters is number && altitudeMeters >= 0 && altitudeMeters <= 4000)) &&
              (soilProbes == null || (soilProbes is list && soilProbes.size() <= 50)) &&
+             isValidCampaignExperimentFunding(data) &&
              (!('createdAt' in data) || data.createdAt is timestamp);
     }
 

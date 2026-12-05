@@ -524,3 +524,77 @@ describe('Firestore Security Rules — seeds P1.2', () => {
         );
     });
 });
+
+describe('Firestore Security Rules — campaigns P2.2/P2.3', () => {
+    let testEnv;
+
+    beforeAll(async () => {
+        const rules = fs.readFileSync(RULES_PATH, 'utf8');
+        testEnv = await initializeTestEnvironment({
+            projectId: PROJECT_ID,
+            firestore: {
+                host: '127.0.0.1',
+                port: 8088,
+                rules
+            }
+        });
+    });
+
+    beforeEach(async () => {
+        await testEnv.clearFirestore();
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), campaignDocPath('camp-exp')), {
+                name: 'Sierra del Molar A/B',
+                status: 'active',
+                visibility: 'public',
+                ownerId: 'owner-1',
+                participants: ['owner-1'],
+                createdAt: Timestamp.now()
+            });
+        });
+    });
+
+    afterAll(async () => {
+        if (testEnv) {
+            await testEnv.cleanup();
+        }
+    });
+
+    it('allows campaign owner to update P2.2/P2.3 experiment and funding fields', async () => {
+        const ownerDb = testEnv.authenticatedContext('owner-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            updateDoc(doc(ownerDb, campaignDocPath('camp-exp')), {
+                experimentType: 'priming_vs_control',
+                experimentTargetN: 50,
+                landTenure: 'public',
+                agreementRef: 'CONV-ELX-2026-04',
+                volunteerCount: 18,
+                volunteerHours: 72.5,
+                areaHa: 4.5,
+                totalBudgetEur: 1250
+            })
+        );
+    });
+
+    it('rejects invalid experimentType, invalid landTenure or negative totalBudgetEur', async () => {
+        const ownerDb = testEnv.authenticatedContext('owner-1', REAL_USER_CLAIMS).firestore();
+
+        await assertFails(
+            updateDoc(doc(ownerDb, campaignDocPath('camp-exp')), {
+                experimentType: 'experimento_desconocido'
+            })
+        );
+
+        await assertFails(
+            updateDoc(doc(ownerDb, campaignDocPath('camp-exp')), {
+                landTenure: 'terreno_invalido'
+            })
+        );
+
+        await assertFails(
+            updateDoc(doc(ownerDb, campaignDocPath('camp-exp')), {
+                totalBudgetEur: -10
+            })
+        );
+    });
+});

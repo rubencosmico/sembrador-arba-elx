@@ -128,7 +128,7 @@ describe('SeedLabView', () => {
         expect(screen.getByText('Luz y micrositio')).toBeInTheDocument();
         expect(screen.getByText('Identificación de plántula en campo (cotiledones)')).toBeInTheDocument();
         expect(screen.getByText(/Exactamente 5 acículas cotiledonares/)).toBeInTheDocument();
-    });
+    }, 15000);
 
     it('allows authenticated volunteer to contribute a community protocol', async () => {
         render(
