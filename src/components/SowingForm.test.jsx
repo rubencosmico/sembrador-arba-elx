@@ -7,6 +7,7 @@ import {
     formatGpsAccuracy,
     nudgeCoordinates
 } from '../utils/mapLayers';
+import { HYDROGEL_WARNING, generateNextMarkerCode } from '../utils/sowingUtils';
 
 describe('mapLayers utilities', () => {
     it('uses PNOA satellite as default layer with zoom headroom to 22', () => {
@@ -174,5 +175,59 @@ describe('SowingForm', () => {
         expect(savedPayload.location.lng).toBeCloseTo(expectedNorth.lng, 6);
         expect(savedPayload.location.acc).toBe(5);
         expect(clearWatchMock).toHaveBeenCalledWith(42);
+    });
+
+    it('shows species depth guidance, autogenerates AA-MM-T-NNN marker, warns on substrate hydrogel & subzone, and emits new P0.2 fields', async () => {
+        const currentFirst = generateNextMarkerCode([], { treatmentCode: 'P' });
+        const prefix = currentFirst.slice(0, -3);
+        const existingCode = `${prefix}004`;
+        const expectedNextCode = `${prefix}005`;
+
+        const seedsWithTreatment = [
+            { id: '1', species: 'Quercus ilex', provider: 'Vivero A', treatment: 'Hidropriming 24h' },
+            { id: '2', species: 'Pinus halepensis', provider: 'Vivero B' }
+        ];
+        const onSaveMock = vi.fn().mockResolvedValue(undefined);
+
+        render(
+            <SowingForm
+                initialData={null}
+                seeds={seedsWithTreatment}
+                existingLogs={[{ id: 'prev-1', markerCode: existingCode }]}
+                onSave={onSaveMock}
+                onCancel={vi.fn()}
+                isSaving={false}
+            />
+        );
+
+        fireEvent.click(screen.getByText('Quercus ilex'));
+        expect(screen.getByText('Profundidad recomendada:')).toBeInTheDocument();
+        expect(screen.getByText(/3–4 cm/)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Autogenerar/i }));
+        expect(screen.getByLabelText('Código físico de marcador')).toHaveValue(expectedNextCode);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Naranja' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Pino muerto / Rama caída' }));
+        expect(screen.getByText(/Modo Subzona compartido/)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Sur con techo' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Sustrato' }));
+        expect(screen.getByText(HYDROGEL_WARNING)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Técnico \/ Formado/i }));
+        fireEvent.click(screen.getByText('Registrar Siembra'));
+
+        await waitFor(() => {
+            expect(onSaveMock).toHaveBeenCalledTimes(1);
+        });
+
+        const payload = onSaveMock.mock.calls[0][0];
+        expect(payload.markerCode).toBe(expectedNextCode);
+        expect(payload.markerColor).toBe('Naranja');
+        expect(payload.sowerExperience).toBe('tecnico');
+        expect(payload.microsite).toBe('Pino muerto / Rama caída');
+        expect(payload.orientation).toBe('Sur con techo');
+        expect(payload.withSubstrate).toBe(true);
     });
 });

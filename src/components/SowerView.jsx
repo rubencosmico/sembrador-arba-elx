@@ -4,11 +4,13 @@ import { ref, uploadString, getDownloadURL } from 'firebase/storage';
 import {
     Users, LogOut, ArrowRight, AlertTriangle, History,
     Leaf, X, HelpCircle, PlusCircle, Camera, MapPin, Trash2,
-    Search, ChevronDown, ChevronUp, Pencil, Wifi, WifiOff, UploadCloud
+    Search, ChevronDown, ChevronUp, Pencil, Wifi, WifiOff, UploadCloud,
+    Check, Tag
 } from 'lucide-react';
 import ManualView from './ManualView';
 import SowingForm from './SowingForm';
 import { filterAndSortLogs } from '../utils/logUtils';
+import { MARKER_COLORS, SOWER_EXPERIENCE_OPTIONS } from '../utils/sowingUtils';
 import { getOfflinePhoto } from '../utils/db'; // Import DB utility
 import Breadcrumbs from './Breadcrumbs';
 
@@ -30,6 +32,10 @@ const SowerView = ({
     const [loadingLogs, setLoadingLogs] = useState(false);
     const [viewImage, setViewImage] = useState(null);
     const [expandedLogId, setExpandedLogId] = useState(null);
+    const [stickyEnabled, setStickyEnabled] = useState(false);
+    const [stickyDefaults, setStickyDefaults] = useState(null);
+    const [formInstanceKey, setFormInstanceKey] = useState(0);
+    const [stickySavedFeedback, setStickySavedFeedback] = useState(null);
 
     // Si la campaña es de solo lectura, forzamos la vista de historial al montar o cambiar el estado
     useEffect(() => {
@@ -242,6 +248,9 @@ const SowerView = ({
                 withSubstrate: data.withSubstrate,
                 withProtector: data.withProtector,
                 quantity: String(data.quantity || '1'),
+                markerCode: data.markerCode || null,
+                markerColor: data.markerColor || null,
+                sowerExperience: data.sowerExperience || null,
                 notes: data.notes,
                 location: data.location,
                 seedId: data.seedId,
@@ -313,7 +322,29 @@ const SowerView = ({
                 setAllTeamLogs(prev => [newLog, ...prev]);
             }
 
-            cancelEditing();
+            if (!editingLog && stickyEnabled) {
+                setStickyDefaults({
+                    seedId: data.seedId,
+                    microsite: data.microsite,
+                    orientation: data.orientation,
+                    quantity: String(data.quantity || '1'),
+                    withSubstrate: Boolean(data.withSubstrate),
+                    withProtector: Boolean(data.withProtector),
+                    markerColor: data.markerColor || '',
+                    sowerExperience: data.sowerExperience || '',
+                    autoGenerateMarker: Boolean(data.markerCode),
+                    treatmentCode: data.markerTreatmentCode || 'P'
+                });
+                setFormInstanceKey((k) => k + 1);
+                setStickySavedFeedback({
+                    seedName,
+                    holeCount: commonData.holeCount,
+                    markerCode: commonData.markerCode
+                });
+            } else {
+                setStickySavedFeedback(null);
+                cancelEditing();
+            }
             if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(200);
 
         } catch (error) {
@@ -409,6 +440,7 @@ const SowerView = ({
         setSelectedGroupId(null);
         setIsUserCentric(false);
         setEditingLog(null);
+        setStickySavedFeedback(null);
         setView('form');
     };
 
@@ -516,11 +548,52 @@ const SowerView = ({
                                 </div>
                             )}
 
+                            {stickySavedFeedback && !editingLog && (
+                                <div className="bg-emerald-100/90 border border-emerald-300 rounded-2xl p-3.5 mb-4 flex items-center justify-between gap-3 text-emerald-950">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                        <div className="w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                                            <Check size={15} />
+                                        </div>
+                                        <div className="text-xs min-w-0">
+                                            <span className="font-black block truncate">
+                                                Guardado: {stickySavedFeedback.seedName} ({stickySavedFeedback.holeCount} golpe{stickySavedFeedback.holeCount > 1 ? 's' : ''})
+                                            </span>
+                                            {stickySavedFeedback.markerCode && (
+                                                <span className="font-mono text-[11px] font-bold text-emerald-800">
+                                                    Código {stickySavedFeedback.markerCode}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => setView('history')}
+                                            className="px-2.5 py-1 rounded-lg bg-white text-emerald-800 text-[11px] font-black uppercase shadow-sm"
+                                        >
+                                            Ver cuaderno
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-label="Cerrar aviso"
+                                            onClick={() => setStickySavedFeedback(null)}
+                                            className="text-emerald-700 hover:text-emerald-950 p-1"
+                                        >
+                                            <X size={15} />
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
                             <SowingForm
+                                key={editingLog ? `edit-${editingLog.id}` : `new-${formInstanceKey}`}
                                 initialData={editingLog || undefined}
                                 seeds={mySeeds}
                                 existingLogs={allTeamLogs}
                                 editingLogId={editingLog?.id}
+                                stickyEnabled={stickyEnabled}
+                                onToggleSticky={() => setStickyEnabled((prev) => !prev)}
+                                stickyDefaults={editingLog ? null : stickyDefaults}
                                 onSave={handleSow}
                                 onCancel={cancelEditing}
                                 onDelete={editingLog ? () => confirmAndDelete(editingLog.id) : undefined}
@@ -557,7 +630,7 @@ const SowerView = ({
                                     <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-400" />
                                     <input
                                         type="text"
-                                        placeholder="Buscar..."
+                                        placeholder="Buscar especie, código físico, micrositio..."
                                         value={searchTerm}
                                         onChange={(e) => setSearchTerm(e.target.value)}
                                         className="w-full pl-10 pr-4 py-2.5 bg-white border border-emerald-100 rounded-xl text-sm outline-none focus:border-emerald-500 transition-colors shadow-sm"
@@ -624,8 +697,16 @@ const SowerView = ({
                                             >
                                                 <div className="p-4 flex justify-between items-center">
                                                     <div className="flex-1">
-                                                        <div className="font-bold text-emerald-950 text-sm flex items-center gap-2">
-                                                            {log.seedName}
+                                                        <div className="font-bold text-emerald-950 text-sm flex items-center gap-2 flex-wrap">
+                                                            <span>{log.seedName}</span>
+                                                            {log.markerCode && (
+                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-mono text-[10px] font-black">
+                                                                    {log.markerColor && (
+                                                                        <span className={`w-2 h-2 rounded-full ${MARKER_COLORS.find((c) => c.id === log.markerColor)?.dotClass || 'bg-emerald-500'}`}></span>
+                                                                    )}
+                                                                    {log.markerCode}
+                                                                </span>
+                                                            )}
                                                             {log.notes && <span className="w-1.5 h-1.5 bg-amber-400 rounded-full"></span>}
                                                         </div>
                                                         <div className="text-xs text-emerald-800/50 flex items-center gap-2">
@@ -710,6 +791,24 @@ const SowerView = ({
                                                                     <span className="text-[9px] font-bold text-emerald-800/40 uppercase tracking-wider block">Protector</span>
                                                                     <div className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold text-[10px] uppercase ${log.withProtector ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-400'}`}>{log.withProtector ? "SÍ" : "NO"}</div>
                                                                 </div>
+                                                                {log.markerCode && (
+                                                                    <div>
+                                                                        <span className="text-[9px] font-bold text-emerald-800/40 uppercase tracking-wider block">Código Físico</span>
+                                                                        <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-900">
+                                                                            <Tag size={11} className="text-emerald-500" />
+                                                                            {log.markerCode}
+                                                                            {log.markerColor ? ` (${log.markerColor})` : ''}
+                                                                        </span>
+                                                                    </div>
+                                                                )}
+                                                                {log.sowerExperience && (
+                                                                    <div>
+                                                                        <span className="text-[9px] font-bold text-emerald-800/40 uppercase tracking-wider block">Perfil</span>
+                                                                        <span className="font-bold">
+                                                                            {SOWER_EXPERIENCE_OPTIONS.find((o) => o.id === log.sowerExperience)?.label || log.sowerExperience}
+                                                                        </span>
+                                                                    </div>
+                                                                )}
                                                                 <div className="col-span-2">
                                                                     <span className="text-[9px] font-bold text-emerald-800/40 uppercase tracking-wider block">GPS</span>
                                                                     {log.location?.lat ? (

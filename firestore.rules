@@ -110,6 +110,9 @@ service cloud.firestore {
     //   - syncStatus: string | null (optional, 'synced' | 'pending_photo')
     //   - groupId: string | null (optional, <= 128 chars)
     //   - groupName: string | null (optional, <= 150 chars)
+    //   - markerCode: string | null (optional, <= 40 chars)
+    //   - markerColor: string | null (optional, <= 30 chars)
+    //   - sowerExperience: string | null (optional, 'tecnico' | 'voluntario')
     //   - userId: string | null (required == request.auth.uid on create; immutable for non-admins)
     //   - ownerId: string | null (optional, null or == request.auth.uid on create; immutable for non-admins)
     //   - userName: string | null (optional, <= 150 chars)
@@ -601,6 +604,9 @@ service cloud.firestore {
       let syncStatus = data.get('syncStatus', null);
       let groupId = data.get('groupId', null);
       let groupName = data.get('groupName', null);
+      let markerCode = data.get('markerCode', null);
+      let markerColor = data.get('markerColor', null);
+      let sowerExperience = data.get('sowerExperience', null);
       let ownerId = data.get('ownerId', null);
       let userName = data.get('userName', null);
       return (notes == null || (notes is string && notes.size() <= 2000)) &&
@@ -609,6 +615,9 @@ service cloud.firestore {
              (syncStatus == null || syncStatus in ['synced', 'pending_photo']) &&
              (groupId == null || (groupId is string && groupId.size() <= 128)) &&
              (groupName == null || (groupName is string && groupName.size() <= 150)) &&
+             (markerCode == null || (markerCode is string && markerCode.size() <= 40)) &&
+             (markerColor == null || (markerColor is string && markerColor.size() <= 30)) &&
+             (sowerExperience == null || sowerExperience in ['tecnico', 'voluntario']) &&
              (data.userId == null || validString(data.userId, 1, 128)) &&
              (ownerId == null || validString(ownerId, 1, 128)) &&
              (userName == null || (userName is string && userName.size() <= 150)) &&
@@ -625,7 +634,8 @@ service cloud.firestore {
                'campaignId', 'seedId', 'seedName', 'holeCount', 'quantity',
                'microsite', 'orientation', 'withSubstrate', 'withProtector',
                'notes', 'location', 'photoUrl', 'syncStatus', 'groupId',
-               'groupName', 'userId', 'ownerId', 'userName', 'timestamp'
+               'groupName', 'markerCode', 'markerColor', 'sowerExperience',
+               'userId', 'ownerId', 'userName', 'timestamp'
              ]) &&
              data.keys().hasAll(['campaignId', 'seedId', 'seedName', 'holeCount', 'userId', 'timestamp']) &&
              data.seedId != null &&
@@ -649,7 +659,8 @@ service cloud.firestore {
                'campaignId', 'seedId', 'seedName', 'holeCount', 'quantity',
                'microsite', 'orientation', 'withSubstrate', 'withProtector',
                'notes', 'location', 'photoUrl', 'syncStatus', 'groupId',
-               'groupName', 'userId', 'ownerId', 'userName', 'timestamp',
+               'groupName', 'markerCode', 'markerColor', 'sowerExperience',
+               'userId', 'ownerId', 'userName', 'timestamp',
                'updatedAt', 'photo', 'uid', 'method',
                'lastCheckupStatus', 'lastCheckupAt', 'lastSurvivingCount',
                'lastGrowthStage', 'checkupCount', 'lastCheckupBy'

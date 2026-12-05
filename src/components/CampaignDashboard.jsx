@@ -18,6 +18,7 @@ import {
     GROWTH_STAGES,
     CHECKUP_CAUSES
 } from '../utils/monitoringUtils';
+import { SOWER_EXPERIENCE_OPTIONS } from '../utils/sowingUtils';
 
 const CampaignDashboard = ({
     db, appId, storage, userProfile,
@@ -585,6 +586,11 @@ const CampaignDashboard = ({
                                                     <div className="text-left">
                                                         <div className="flex items-center gap-2 flex-wrap">
                                                             <h4 className="font-bold text-slate-200 group-hover:text-white transition-colors uppercase text-sm">{log.seedName}</h4>
+                                                            {log.markerCode && (
+                                                                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-mono font-black text-emerald-300">
+                                                                    {log.markerCode}
+                                                                </span>
+                                                            )}
                                                             {checkupCfg && (
                                                                 <span className={`px-2 py-0.5 rounded-full border text-[9px] font-black uppercase ${checkupCfg.badgeClass}`}>
                                                                     {checkupCfg.shortLabel}
@@ -778,6 +784,11 @@ const CampaignDashboard = ({
                                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
                                             <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Sembrador</p>
                                             <p className="text-sm font-bold text-white">{participants.find(p => p.uid === (selectedLog.ownerId || selectedLog.userId))?.displayName || selectedLog.userName || selectedLog.groupName || 'Anónimo'}</p>
+                                            {selectedLog.sowerExperience && (
+                                                <p className="text-[11px] font-semibold text-emerald-400 mt-0.5">
+                                                    {SOWER_EXPERIENCE_OPTIONS.find((o) => o.id === selectedLog.sowerExperience)?.label || selectedLog.sowerExperience}
+                                                </p>
+                                            )}
                                         </div>
                                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
                                             <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Impacto</p>
@@ -807,6 +818,15 @@ const CampaignDashboard = ({
                                                 </a>
                                             ) : <span className="text-xs text-slate-600">N/D</span>}
                                         </div>
+                                        {selectedLog.markerCode && (
+                                            <div className="bg-white/5 p-4 rounded-2xl border border-emerald-500/20 col-span-2">
+                                                <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Código Físico de Campo</p>
+                                                <p className="text-sm font-mono font-black text-emerald-300">
+                                                    {selectedLog.markerCode}
+                                                    {selectedLog.markerColor ? ` · Color ${selectedLog.markerColor}` : ''}
+                                                </p>
+                                            </div>
+                                        )}
                                     </div>
 
                                     <div className="space-y-4">

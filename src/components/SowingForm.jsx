@@ -1,34 +1,64 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Camera, MapPin, Check, Shield, X, Save, Pencil, Trash2, Crosshair } from 'lucide-react';
+import {
+    Camera, MapPin, Check, Shield, X, Save, Pencil, Trash2, Crosshair,
+    Tag, Zap, AlertTriangle, Compass, Layers, UserCheck, Sparkles
+} from 'lucide-react';
 import { compressImage } from '../utils/imageUtils';
 import PrecisionMapPicker from './PrecisionMapPicker';
 import { formatGpsAccuracy } from '../utils/mapLayers';
+import {
+    MICROSITE_OPTIONS,
+    ORIENTATION_OPTIONS,
+    MARKER_COLORS,
+    SOWER_EXPERIENCE_OPTIONS,
+    HYDROGEL_WARNING,
+    normalizeMarkerCode,
+    inferMarkerTreatmentCode,
+    generateNextMarkerCode,
+    resolveSeedProtocolGuidance
+} from '../utils/sowingUtils';
 
 const SowingForm = ({
-    initialData, // Object with existing data (for edit) or defaults
-    seeds,       // Array of available seeds
-    existingLogs = [], // Optional campaign logs for nearby spatial reference on map
+    initialData,
+    seeds,
+    existingLogs = [],
     editingLogId = null,
-    onSave,      // Async function(data) -> void. Data includes all fields + photo object
-    onCancel,    // Function -> void
-    onDelete,    // Async function -> void (optional)
-    isSaving,    // boolean
-    storage      // Not used directly if we pass blob to parent, but useful if we moved logic. Let's keep it simple: pass data + photoBlob up.
+    stickyEnabled = false,
+    onToggleSticky = null,
+    stickyDefaults = null,
+    onSave,
+    onCancel,
+    onDelete,
+    isSaving
 }) => {
+    const initialSeedId = initialData?.seedId || stickyDefaults?.seedId || '';
+    const initialSeed = seeds.find((s) => s.id === initialSeedId);
 
-    // --- STATE ---
     const [formData, setFormData] = useState({
-        seedId: initialData?.seedId || '',
-        microsite: initialData?.microsite || 'Nodriza Viva',
-        orientation: initialData?.orientation || 'Norte',
-        withSubstrate: initialData?.withSubstrate ?? false, // Use ?? to handle false correctly
-        withProtector: initialData?.withProtector ?? false,
-        quantity: String(initialData?.quantity || '1'),
+        seedId: initialSeedId,
+        microsite: initialData?.microsite || stickyDefaults?.microsite || 'Nodriza Viva',
+        orientation: initialData?.orientation || stickyDefaults?.orientation || 'Norte',
+        withSubstrate: initialData?.withSubstrate ?? stickyDefaults?.withSubstrate ?? false,
+        withProtector: initialData?.withProtector ?? stickyDefaults?.withProtector ?? false,
+        quantity: String(initialData?.quantity || stickyDefaults?.quantity || '1'),
         holeCount: initialData?.holeCount || 1,
+        markerCode: initialData?.markerCode || (
+            stickyDefaults?.autoGenerateMarker
+                ? generateNextMarkerCode(existingLogs, {
+                    treatmentCode: stickyDefaults.treatmentCode || 'P'
+                })
+                : ''
+        ),
+        markerColor: initialData?.markerColor || stickyDefaults?.markerColor || '',
+        sowerExperience: initialData?.sowerExperience || stickyDefaults?.sowerExperience || '',
         notes: initialData?.notes || '',
-        photo: null, // New photo file/blob
+        photo: null,
         photoDeleted: false
     });
+
+    const [markerTreatmentCode, setMarkerTreatmentCode] = useState(
+        stickyDefaults?.treatmentCode || inferMarkerTreatmentCode(initialSeed)
+    );
 
     const [currentLocation, setCurrentLocation] = useState(initialData?.location || { lat: null, lng: null, acc: null });
     const [rawGpsLocation, setRawGpsLocation] = useState(initialData?.location?.lat ? initialData.location : null);
@@ -43,9 +73,11 @@ const SowingForm = ({
     const hasGpsFixRef = useRef(Boolean(initialData?.location?.lat));
     const hasVibratedRef = useRef(false);
 
-    // --- HELPERS ---
-    // --- HELPERS ---
-    // compressImage imported from utils
+    const selectedSeed = seeds.find((s) => s.id === formData.seedId) || null;
+    const protocolGuidance = resolveSeedProtocolGuidance(selectedSeed);
+    const showSubzoneWarning =
+        (parseInt(formData.holeCount, 10) > 1 || formData.microsite === 'Pino muerto / Rama caída') &&
+        Boolean(formData.markerCode.trim());
 
     const handlePhotoChange = async (e) => {
         const file = e.target.files[0];
@@ -53,7 +85,7 @@ const SowingForm = ({
             setIsProcessingPhoto(true);
             try {
                 const compressed = await compressImage(file);
-                setFormData({ ...formData, photo: compressed, photoDeleted: false });
+                setFormData((prev) => ({ ...prev, photo: compressed, photoDeleted: false }));
             } catch (err) {
                 console.error("Error compressing photo", err);
                 alert("Error al procesar la foto.");
@@ -170,6 +202,18 @@ const SowingForm = ({
         setGpsStatus('success');
     };
 
+    const handleSelectSeed = (seed) => {
+        setFormData((prev) => ({ ...prev, seedId: seed.id }));
+        setMarkerTreatmentCode(inferMarkerTreatmentCode(seed));
+    };
+
+    const handleAutoGenerateMarker = () => {
+        const nextCode = generateNextMarkerCode(existingLogs, {
+            treatmentCode: markerTreatmentCode
+        });
+        setFormData((prev) => ({ ...prev, markerCode: nextCode }));
+    };
+
     const handleSubmit = async () => {
         if (!formData.seedId) {
             alert("⚠️ ¡Falta elegir la semilla!");
@@ -178,37 +222,64 @@ const SowingForm = ({
 
         stopGpsWatch();
 
-        // Store only the final point { lat, lng, acc } matching Firestore rules
         const finalLocation = {
             lat: currentLocation?.lat ?? null,
             lng: currentLocation?.lng ?? null,
             acc: currentLocation?.acc ?? null
         };
 
-        // Prepare data package
+        const seedName = seeds.find((s) => s.id === formData.seedId)?.species || 'Desconocida';
+
         const dataToSave = {
             ...formData,
-            holeCount: parseInt(formData.holeCount) || 1,
-            location: finalLocation
+            holeCount: parseInt(formData.holeCount, 10) || 1,
+            markerCode: normalizeMarkerCode(formData.markerCode),
+            markerColor: formData.markerColor || null,
+            sowerExperience: formData.sowerExperience || null,
+            markerTreatmentCode,
+            location: finalLocation,
+            seedName
         };
-        // Note: seedId is in formData. We don't include seedName here, logic assumes parent might resolve it or backend does. 
-        // Actually, seedName is useful to store. Let's find it.
-        const seedName = seeds.find(s => s.id === formData.seedId)?.species || 'Desconocida';
-        dataToSave.seedName = seedName;
 
         await onSave(dataToSave);
     };
 
     return (
         <div className="space-y-6">
+            {!initialData && typeof onToggleSticky === 'function' && (
+                <button
+                    type="button"
+                    aria-pressed={stickyEnabled}
+                    onClick={onToggleSticky}
+                    className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border-2 text-left transition-all ${stickyEnabled ? 'bg-amber-50 border-amber-400 text-amber-950 shadow-sm' : 'bg-white/80 border-emerald-100 text-emerald-900/70 hover:border-emerald-300'}`}
+                >
+                    <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${stickyEnabled ? 'bg-amber-500 text-white' : 'bg-emerald-50 text-emerald-600'}`}>
+                            <Zap size={18} />
+                        </div>
+                        <div className="min-w-0">
+                            <span className="block text-xs font-black uppercase tracking-wide">
+                                Modo Siembra Ágil (Sticky)
+                            </span>
+                            <span className="block text-[11px] font-medium opacity-75 truncate">
+                                Mantiene especie y estrategia y avanza el código físico (1–1,5 golpes/min)
+                            </span>
+                        </div>
+                    </div>
+                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase shrink-0 ${stickyEnabled ? 'bg-amber-500 text-white' : 'bg-emerald-100 text-emerald-700'}`}>
+                        {stickyEnabled ? 'ON' : 'OFF'}
+                    </span>
+                </button>
+            )}
+
             <section className="mt-4">
                 <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] block mb-3 px-1">1. ¿Qué estás sembrando?</label>
                 <div className="grid gap-3">
-                    {seeds.map(seed => (
+                    {seeds.map((seed) => (
                         <button
                             key={seed.id}
                             type="button"
-                            onClick={() => setFormData({ ...formData, seedId: seed.id })}
+                            onClick={() => handleSelectSeed(seed)}
                             className={`btn-premium group flex items-center p-4 rounded-3xl border-2 transition-all relative overflow-hidden ${formData.seedId === seed.id ? 'bg-emerald-600 border-emerald-600 text-white shadow-emerald-200' : 'bg-white border-emerald-100/50 text-emerald-950'}`}
                         >
                             <div className="flex-1 text-left pl-4 relative z-10">
@@ -219,6 +290,25 @@ const SowingForm = ({
                         </button>
                     ))}
                 </div>
+
+                {protocolGuidance && (protocolGuidance.sowingDepthCm || protocolGuidance.sunlightInfo) && (
+                    <div className="mt-3 p-3.5 rounded-2xl bg-teal-50/90 border border-teal-200 text-teal-950 flex flex-wrap items-center gap-3 text-xs">
+                        {protocolGuidance.sowingDepthCm && (
+                            <div className="flex items-center gap-1.5">
+                                <Layers size={14} className="text-teal-700 shrink-0" />
+                                <span className="font-bold text-teal-800">Profundidad recomendada:</span>
+                                <span className="font-black text-teal-950">{protocolGuidance.sowingDepthCm}</span>
+                            </div>
+                        )}
+                        {protocolGuidance.sunlightInfo && (
+                            <div className="flex items-center gap-1.5">
+                                <Compass size={14} className="text-teal-700 shrink-0" />
+                                <span className="font-bold text-teal-800">Luz / Micrositio:</span>
+                                <span className="font-semibold text-teal-950">{protocolGuidance.sunlightInfo.shortLabel}</span>
+                            </div>
+                        )}
+                    </div>
+                )}
             </section>
 
             <section className="glass-card p-4 md:p-6 rounded-3xl shadow-sm border border-emerald-100/30 space-y-6">
@@ -226,23 +316,117 @@ const SowingForm = ({
                 <div className="bg-amber-50 p-3 md:p-4 rounded-2xl border border-amber-100">
                     <label className="text-[10px] font-bold text-amber-800/60 uppercase tracking-[0.2em] block mb-2">Cantidad de Golpes</label>
                     <div className="flex items-center gap-2 md:gap-4">
-                        <button onClick={() => setFormData(p => ({ ...p, holeCount: Math.max(1, p.holeCount - 1) }))} className="w-10 h-10 md:w-12 md:h-12 bg-white rounded-xl shadow text-amber-600 font-bold text-xl">-</button>
+                        <button type="button" onClick={() => setFormData((p) => ({ ...p, holeCount: Math.max(1, p.holeCount - 1) }))} className="w-10 h-10 md:w-12 md:h-12 bg-white rounded-xl shadow text-amber-600 font-bold text-xl">-</button>
                         <input
                             type="number"
                             className="flex-1 text-center text-3xl font-black bg-transparent outline-none text-emerald-950 min-w-0"
                             value={formData.holeCount}
-                            onChange={e => setFormData({ ...formData, holeCount: parseInt(e.target.value) || 1 })}
+                            onChange={(e) => setFormData((p) => ({ ...p, holeCount: parseInt(e.target.value, 10) || 1 }))}
                         />
-                        <button onClick={() => setFormData(p => ({ ...p, holeCount: p.holeCount + 1 }))} className="w-10 h-10 md:w-12 md:h-12 bg-white rounded-xl shadow text-amber-600 font-bold text-xl">+</button>
+                        <button type="button" onClick={() => setFormData((p) => ({ ...p, holeCount: p.holeCount + 1 }))} className="w-10 h-10 md:w-12 md:h-12 bg-white rounded-xl shadow text-amber-600 font-bold text-xl">+</button>
                     </div>
+                </div>
+
+                {/* Marcaje Físico */}
+                <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-100 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-[10px] font-bold text-emerald-800/60 uppercase tracking-[0.18em] flex items-center gap-1.5">
+                            <Tag size={12} className="text-emerald-600" />
+                            <span>Marcaje Físico (Opcional · AA-MM-T-NNN)</span>
+                        </label>
+                        <div className="flex items-center gap-1">
+                            {[
+                                { id: 'P', label: 'P (Priming)' },
+                                { id: 'C', label: 'C (Control)' }
+                            ].map((opt) => (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setMarkerTreatmentCode(opt.id)}
+                                    className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase transition-all ${markerTreatmentCode === opt.id ? 'bg-emerald-700 text-white shadow-sm' : 'bg-white text-emerald-900/50 border border-emerald-100'}`}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="flex gap-2">
+                        <div className="relative flex-1">
+                            <input
+                                type="text"
+                                maxLength={40}
+                                value={formData.markerCode}
+                                onChange={(e) => setFormData((p) => ({ ...p, markerCode: e.target.value.toUpperCase() }))}
+                                placeholder="Ej. 26-12-P-001"
+                                aria-label="Código físico de marcador"
+                                className="w-full pl-3.5 pr-8 py-2.5 rounded-xl border-2 border-emerald-200 bg-white font-mono text-sm font-bold uppercase text-emerald-950 focus:border-emerald-500 outline-none"
+                            />
+                            {formData.markerCode && (
+                                <button
+                                    type="button"
+                                    aria-label="Limpiar código físico"
+                                    onClick={() => setFormData((p) => ({ ...p, markerCode: '' }))}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-emerald-400 hover:text-emerald-700"
+                                >
+                                    <X size={15} />
+                                </button>
+                            )}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={handleAutoGenerateMarker}
+                            className="px-3.5 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-black uppercase flex items-center gap-1.5 hover:bg-emerald-800 transition-colors shrink-0"
+                        >
+                            <Sparkles size={14} />
+                            <span>Autogenerar</span>
+                        </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {MARKER_COLORS.map((color) => {
+                            const active = formData.markerColor === color.id;
+                            return (
+                                <button
+                                    key={color.id}
+                                    type="button"
+                                    onClick={() => setFormData((p) => ({ ...p, markerColor: active ? '' : color.id }))}
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all ${active ? 'bg-emerald-950 text-white border-emerald-950 shadow-sm' : 'bg-white text-emerald-900/70 border-emerald-100 hover:border-emerald-300'}`}
+                                >
+                                    <span className={`w-2.5 h-2.5 rounded-full ${color.dotClass}`}></span>
+                                    <span>{color.label}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <p className="text-[11px] font-medium text-emerald-800/70">
+                        Rotular en cara Norte del cono/etiqueta · mantener posición fija respecto al golpe.
+                    </p>
+
+                    {showSubzoneWarning && (
+                        <div className="p-2.5 rounded-xl bg-amber-100/90 border border-amber-300 text-amber-950 text-[11px] font-semibold flex items-start gap-2">
+                            <AlertTriangle size={15} className="text-amber-700 shrink-0 mt-0.5" />
+                            <span>
+                                Modo Subzona compartido: mantén todos los golpes asociados a <strong>{normalizeMarkerCode(formData.markerCode)}</strong> dentro de un radio ≤ 1 m² del marcador físico.
+                            </span>
+                        </div>
+                    )}
                 </div>
 
                 {/* Micrositio */}
                 <div>
                     <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] block mb-4">Micrositio</label>
-                    <div className="flex p-1.5 bg-emerald-900/5 rounded-2xl">
-                        {['Nodriza Viva', 'Nodriza Muerta', 'Alcorque'].map(m => (
-                            <button key={m} onClick={() => setFormData({ ...formData, microsite: m })} className={`flex-1 py-3 text-[10px] font-black uppercase rounded-xl transition-all ${formData.microsite === m ? 'bg-white text-emerald-900 shadow-sm' : 'text-emerald-900/40'}`}>{m}</button>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-1.5 bg-emerald-900/5 rounded-2xl">
+                        {MICROSITE_OPTIONS.map((m) => (
+                            <button
+                                key={m}
+                                type="button"
+                                onClick={() => setFormData((p) => ({ ...p, microsite: m }))}
+                                className={`py-3 px-2 text-[10px] font-black uppercase rounded-xl transition-all ${formData.microsite === m ? 'bg-white text-emerald-900 shadow-sm' : 'text-emerald-900/40'}`}
+                            >
+                                {m}
+                            </button>
                         ))}
                     </div>
                 </div>
@@ -250,9 +434,16 @@ const SowingForm = ({
                 {/* Orientación */}
                 <div>
                     <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] block mb-4">Orientación</label>
-                    <div className="flex p-1.5 bg-emerald-900/5 rounded-2xl">
-                        {['Norte', 'Sur', 'Este', 'Oeste'].map(o => (
-                            <button key={o} onClick={() => setFormData({ ...formData, orientation: o })} className={`flex-1 py-3 text-[10px] font-black uppercase rounded-xl transition-all ${formData.orientation === o ? 'bg-white text-emerald-900 shadow-sm' : 'text-emerald-900/40'}`}>{o}</button>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 p-1.5 bg-emerald-900/5 rounded-2xl">
+                        {ORIENTATION_OPTIONS.map((o) => (
+                            <button
+                                key={o}
+                                type="button"
+                                onClick={() => setFormData((p) => ({ ...p, orientation: o }))}
+                                className={`py-3 px-2 text-[10px] font-black uppercase rounded-xl transition-all ${formData.orientation === o ? 'bg-white text-emerald-900 shadow-sm' : 'text-emerald-900/40'}`}
+                            >
+                                {o}
+                            </button>
                         ))}
                     </div>
                 </div>
@@ -261,28 +452,70 @@ const SowingForm = ({
                 <div>
                     <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] block mb-4">Semillas por Hoyo</label>
                     <div className="flex p-1.5 bg-emerald-900/5 rounded-2xl">
-                        {['1', '2', '3', '4', '5'].map(q => (
-                            <button key={q} onClick={() => setFormData({ ...formData, quantity: q })} className={`flex-1 py-3 text-[10px] font-black uppercase rounded-xl transition-all ${formData.quantity === q ? 'bg-white text-emerald-900 shadow-sm' : 'text-emerald-900/40'}`}>{q}</button>
+                        {['1', '2', '3', '4', '5'].map((q) => (
+                            <button
+                                key={q}
+                                type="button"
+                                onClick={() => setFormData((p) => ({ ...p, quantity: q }))}
+                                className={`flex-1 py-3 text-[10px] font-black uppercase rounded-xl transition-all ${formData.quantity === q ? 'bg-white text-emerald-900 shadow-sm' : 'text-emerald-900/40'}`}
+                            >
+                                {q}
+                            </button>
                         ))}
                     </div>
                 </div>
 
                 {/* Toggles */}
-                <div className="flex gap-4">
-                    <button
-                        onClick={() => setFormData({ ...formData, withSubstrate: !formData.withSubstrate })}
-                        className={`flex-1 py-4 px-4 rounded-2xl border-2 transition-all flex items-center justify-between ${formData.withSubstrate ? 'bg-emerald-50 border-emerald-500 text-emerald-700' : 'bg-white border-emerald-100 text-emerald-900/40'}`}
-                    >
-                        <span className="text-xs font-black uppercase">Sustrato</span>
-                        {formData.withSubstrate && <Check size={18} />}
-                    </button>
-                    <button
-                        onClick={() => setFormData({ ...formData, withProtector: !formData.withProtector })}
-                        className={`flex-1 py-4 px-4 rounded-2xl border-2 transition-all flex items-center justify-between ${formData.withProtector ? 'bg-amber-50 border-amber-500 text-amber-700' : 'bg-white border-emerald-100 text-emerald-900/40'}`}
-                    >
-                        <span className="text-xs font-black uppercase">Protector</span>
-                        <Shield size={18} className={formData.withProtector ? '' : 'opacity-30'} />
-                    </button>
+                <div className="space-y-3">
+                    <div className="flex gap-4">
+                        <button
+                            type="button"
+                            onClick={() => setFormData((p) => ({ ...p, withSubstrate: !p.withSubstrate }))}
+                            className={`flex-1 py-4 px-4 rounded-2xl border-2 transition-all flex items-center justify-between ${formData.withSubstrate ? 'bg-emerald-50 border-emerald-500 text-emerald-700' : 'bg-white border-emerald-100 text-emerald-900/40'}`}
+                        >
+                            <span className="text-xs font-black uppercase">Sustrato</span>
+                            {formData.withSubstrate && <Check size={18} />}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setFormData((p) => ({ ...p, withProtector: !p.withProtector }))}
+                            className={`flex-1 py-4 px-4 rounded-2xl border-2 transition-all flex items-center justify-between ${formData.withProtector ? 'bg-amber-50 border-amber-500 text-amber-700' : 'bg-white border-emerald-100 text-emerald-900/40'}`}
+                        >
+                            <span className="text-xs font-black uppercase">Protector</span>
+                            <Shield size={18} className={formData.withProtector ? '' : 'opacity-30'} />
+                        </button>
+                    </div>
+
+                    {formData.withSubstrate && (
+                        <div role="alert" className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-semibold flex items-start gap-2.5">
+                            <AlertTriangle size={16} className="text-rose-600 shrink-0 mt-0.5" />
+                            <span>{HYDROGEL_WARNING}</span>
+                        </div>
+                    )}
+                </div>
+
+                {/* Perfil de sembrador */}
+                <div>
+                    <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] flex items-center gap-1.5 mb-3">
+                        <UserCheck size={12} className="text-emerald-600" />
+                        <span>Perfil del Sembrador (Opcional)</span>
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                        {SOWER_EXPERIENCE_OPTIONS.map((opt) => {
+                            const active = formData.sowerExperience === opt.id;
+                            return (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setFormData((p) => ({ ...p, sowerExperience: active ? '' : opt.id }))}
+                                    className={`p-3 rounded-2xl border-2 text-left transition-all ${active ? 'bg-emerald-50 border-emerald-500 text-emerald-950' : 'bg-white border-emerald-100 text-emerald-900/60 hover:border-emerald-200'}`}
+                                >
+                                    <span className="block text-xs font-black uppercase">{opt.label}</span>
+                                    <span className="block text-[10px] opacity-75 mt-0.5">{opt.description}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
 
                 {/* Notas */}
@@ -290,7 +523,7 @@ const SowingForm = ({
                     <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] block mb-3">Notas (Opcional)</label>
                     <textarea
                         value={formData.notes}
-                        onChange={e => setFormData({ ...formData, notes: e.target.value })}
+                        onChange={(e) => setFormData((p) => ({ ...p, notes: e.target.value }))}
                         placeholder="Observaciones, estado del terreno, etc."
                         className="w-full p-4 rounded-2xl border-2 border-emerald-100 focus:border-emerald-500 outline-none text-sm resize-none"
                         rows={2}
@@ -367,7 +600,7 @@ const SowingForm = ({
                                     <Pencil size={14} />
                                     <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoChange} />
                                 </label>
-                                <button onClick={() => setFormData({ ...formData, photo: null, photoDeleted: true })} className="bg-red-500 text-white p-2 rounded-full shadow-lg">
+                                <button type="button" onClick={() => setFormData((p) => ({ ...p, photo: null, photoDeleted: true }))} className="bg-red-500 text-white p-2 rounded-full shadow-lg">
                                     <X size={14} />
                                 </button>
                             </div>
@@ -382,6 +615,7 @@ const SowingForm = ({
 
                 {/* Botones de Acción */}
                 <button
+                    type="button"
                     onClick={handleSubmit}
                     disabled={isSaving || isProcessingPhoto}
                     className={`btn-premium w-full text-white py-4 rounded-2xl font-bold flex items-center justify-center gap-2 mt-2 ${isSaving || isProcessingPhoto ? 'bg-gray-400' : 'bg-emerald-700 hover:bg-emerald-800'}`}
@@ -396,6 +630,7 @@ const SowingForm = ({
 
                 {initialData && onDelete && (
                     <button
+                        type="button"
                         onClick={onDelete}
                         disabled={isSaving}
                         className="w-full bg-red-50 text-red-600 py-4 rounded-2xl font-bold flex items-center justify-center gap-2 mt-2 border border-red-100 hover:bg-red-100 transition-colors"
@@ -406,6 +641,7 @@ const SowingForm = ({
                 )}
 
                 <button
+                    type="button"
                     onClick={onCancel}
                     disabled={isSaving}
                     className="w-full bg-transparent text-emerald-800/50 py-3 font-bold text-sm hover:text-emerald-800"

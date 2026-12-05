@@ -14,6 +14,9 @@ describe('generateLogCSV', () => {
             notes: 'Test note',
             withProtector: true,
             withSubstrate: false,
+            markerCode: '26-12-P-009',
+            markerColor: 'Amarillo',
+            sowerExperience: 'tecnico',
             lastCheckupStatus: 'alive',
             lastSurvivingCount: 2,
             checkupCount: 1
@@ -24,11 +27,13 @@ describe('generateLogCSV', () => {
 
         expect(csv).toContain('Fecha,Hora,Jornada');
         expect(csv).toContain('Estado Seguimiento,Plántulas Vivas,Revisiones');
+        expect(csv).toContain('Código Físico,Color Marcador,Perfil Sembrador');
         expect(csv).toContain('Equipo A');
         expect(csv).toContain('Fungicida');
         expect(csv).toContain('Test note');
         expect(csv).toContain('Sí,No');
         expect(csv).toContain('Vivo,2,1');
+        expect(csv).toContain('"26-12-P-009","Amarillo",tecnico');
     });
 });
 
@@ -41,10 +46,13 @@ describe('generateLogGeoJSON', () => {
                 seedName: 'Ceratonia siliqua',
                 holeCount: 3,
                 quantity: '2',
-                microsite: 'Nodriza Viva',
-                orientation: 'Norte',
+                microsite: 'Pino muerto / Rama caída',
+                orientation: 'Sur con techo',
                 withSubstrate: true,
                 withProtector: false,
+                markerCode: '26-12-P-014',
+                markerColor: 'Naranja',
+                sowerExperience: 'voluntario',
                 location: { lat: 38.2661, lng: -0.6865, acc: 1.5 },
                 lastCheckupStatus: 'alive',
                 lastSurvivingCount: 2,
@@ -81,5 +89,8 @@ describe('generateLogGeoJSON', () => {
         expect(geo.features[0].properties.seedHarvestYear).toBe('2026');
         expect(geo.features[0].properties.checkupStatus).toBe('alive');
         expect(geo.features[0].properties.survivingSeedlings).toBe(2);
+        expect(geo.features[0].properties.markerCode).toBe('26-12-P-014');
+        expect(geo.features[0].properties.markerColor).toBe('Naranja');
+        expect(geo.features[0].properties.sowerExperience).toBe('voluntario');
     });
 });

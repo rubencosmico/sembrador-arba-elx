@@ -3,7 +3,7 @@ import { filterAndSortLogs } from './logUtils';
 
 describe('filterAndSortLogs', () => {
     const mockLogs = [
-        { id: 1, seedName: 'Pino', microsite: 'Roca', notes: 'Difícil', timestamp: { seconds: 100 } },
+        { id: 1, seedName: 'Pino', microsite: 'Roca', markerCode: '26-12-P-014', markerColor: 'Naranja', notes: 'Difícil', timestamp: { seconds: 100 } },
         { id: 2, seedName: 'Encina', microsite: 'Matorral', notes: 'Fácil', timestamp: { seconds: 200 } },
         { id: 3, seedName: 'Aladierno', microsite: 'Roca', notes: '', timestamp: { seconds: 150 } },
     ];
@@ -12,6 +12,12 @@ describe('filterAndSortLogs', () => {
         const result = filterAndSortLogs(mockLogs, 'Encina', 'seedName', 'asc');
         expect(result).toHaveLength(1);
         expect(result[0].seedName).toBe('Encina');
+    });
+
+    it('filters by markerCode case insensitively', () => {
+        const result = filterAndSortLogs(mockLogs, '26-12-p-014', 'seedName', 'asc');
+        expect(result).toHaveLength(1);
+        expect(result[0].id).toBe(1);
     });
 
     it('filters by partial match case insensitive', () => {

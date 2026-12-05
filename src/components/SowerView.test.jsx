@@ -156,4 +156,59 @@ describe('SowerView Integration', () => {
         // Comprobar que existe algún elemento con '3' (cantidad de golpes)
         expect(screen.getAllByText('3').length).toBeGreaterThan(0);
     });
+
+    it('keeps form open in Sticky Mode, strips helper fields from Firestore, and auto-advances physical code', async () => {
+        render(
+            <SowerView
+                db={mockDb}
+                appId={mockAppId}
+                campaignId={mockCampaignId}
+                seeds={mockSeeds}
+                groups={mockGroups}
+                userId={mockUserId}
+                storage={{}}
+                onResetRole={vi.fn()}
+            />
+        );
+
+        fireEvent.click(screen.getByText('Equipo Alpha'));
+        await waitFor(() => {
+            expect(screen.getByText('1. ¿Qué estás sembrando?')).toBeInTheDocument();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /Modo Siembra Ágil/i }));
+        fireEvent.click(screen.getByText('Encina'));
+        fireEvent.click(screen.getByText('+'));
+        fireEvent.click(screen.getByRole('button', { name: 'Sur con techo' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Autogenerar' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Naranja' }));
+        fireEvent.click(screen.getByRole('button', { name: /Técnico \/ Formado/i }));
+
+        const firstMarkerCode = screen.getByLabelText('Código físico de marcador').value;
+        expect(firstMarkerCode).toMatch(/^\d{2}-\d{2}-C-001$/);
+
+        fireEvent.click(screen.getByText('Registrar Siembra'));
+
+        await waitFor(() => {
+            expect(firestore.addDoc).toHaveBeenCalledTimes(1);
+        });
+
+        const savedData = firestore.addDoc.mock.calls[0][1];
+        expect(savedData).toMatchObject({
+            seedName: 'Encina',
+            holeCount: 2,
+            orientation: 'Sur con techo',
+            markerCode: firstMarkerCode,
+            markerColor: 'Naranja',
+            sowerExperience: 'tecnico'
+        });
+        expect(savedData).not.toHaveProperty('markerTreatmentCode');
+
+        await waitFor(() => {
+            expect(screen.getByText(/Guardado: Encina/)).toBeInTheDocument();
+        });
+        expect(screen.getByText('1. ¿Qué estás sembrando?')).toBeInTheDocument();
+        expect(screen.getByRole('spinbutton').value).toBe('1');
+        expect(screen.getByLabelText('Código físico de marcador').value).toMatch(/^\d{2}-\d{2}-C-002$/);
+    });
 });

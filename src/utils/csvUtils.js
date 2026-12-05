@@ -6,7 +6,8 @@ export const generateLogCSV = (logs, seeds = [], campaignId = '') => {
         "Tratamiento", "Micrositio", "Orientación", "Semillas/Hoyo",
         "Protector", "Sustrato", "Lat", "Lng", "Golpes", "Notas",
         "Foto URL", "Estado Seguimiento", "Plántulas Vivas", "Revisiones",
-        "Protocolo ID", "Procedencia Genética", "Año Cosecha"
+        "Protocolo ID", "Procedencia Genética", "Año Cosecha",
+        "Código Físico", "Color Marcador", "Perfil Sembrador"
     ];
     const rows = logs.map(log => {
         const date = log.timestamp?.seconds ? new Date(log.timestamp.seconds * 1000) : null;
@@ -38,7 +39,10 @@ export const generateLogCSV = (logs, seeds = [], campaignId = '') => {
             log.checkupCount || 0,
             seed?.protocolId || '',
             `"${(seed?.originLocation || '').replace(/"/g, '""')}"`,
-            seed?.harvestYear || ''
+            seed?.harvestYear || '',
+            `"${(log.markerCode || '').replace(/"/g, '""')}"`,
+            `"${(log.markerColor || '').replace(/"/g, '""')}"`,
+            log.sowerExperience || ''
         ];
     });
 
@@ -83,6 +87,9 @@ export const generateLogGeoJSON = (logs = [], seeds = [], campaignName = '') => 
                     withProtector: Boolean(log.withProtector),
                     accuracyMeters: log.location?.acc ?? null,
                     sower: log.userName || log.groupName || null,
+                    sowerExperience: log.sowerExperience || null,
+                    markerCode: log.markerCode || null,
+                    markerColor: log.markerColor || null,
                     checkupStatus: log.lastCheckupStatus || 'unreviewed',
                     checkupStatusLabel: log.lastCheckupStatus
                         ? (CHECKUP_STATUSES[log.lastCheckupStatus]?.label || log.lastCheckupStatus)
