@@ -13,10 +13,11 @@ Actualizar las librerías cliente de Google Cloud Storage a las versiones mínim
 
 ## 📋 Lista de Tareas (Checklist)
 
-- [ ] **1. Identificar dependencias:** Comprobar qué SDKs o herramientas de Cloud Storage utiliza el proyecto.
-- [ ] **2. Actualizar las librerías a las versiones mínimas recomendadas:**
+- [x] **1. Identificar dependencias:** Comprobado en `package.json` y `package-lock.json`: `firebase-admin` (usado únicamente en `scripts/` para tareas Firestore/Auth, sin subidas a Cloud Storage) incluye la dependencia opcional `@google-cloud/storage` (estaba en `7.18.0`). Las fotos en cliente usan el SDK Web modular (`firebase@^12.7.0`).
+- [x] **2. Actualizar las librerías a las versiones mínimas recomendadas:**
+  - Actualizado mediante `npm update @google-cloud/storage firebase-admin` (`@google-cloud/storage` `7.18.0` → **`7.22.0`** `>= 7.19.0`; `firebase-admin` `13.6.0` → **`13.10.0`** en `package-lock.json`).
   - **Python SDK:** `>= 3.7.0`
-  - **Node.js SDK:** `>= 7.19.0`
+  - **Node.js SDK:** `>= 7.19.0` (`7.22.0` instalado)
   - **Java SDK:** `>= 2.62.0`
   - **Go SDK:** `>= 1.60.0`
   - **.NET SDK:** `>= 5.0.0`
@@ -26,8 +27,8 @@ Actualizar las librerías cliente de Google Cloud Storage a las versiones mínim
   - **Rust SDK:** `>= 1.19.0`
   - **Cloud Storage FUSE:** `>= 3.8.0`
   - **Cloud Storage Connector:** `>= 3.0.18`, `>= 3.1.14` o `>= 4.0.3`
-- [ ] **3. Probar subidas:** Verificar que las operaciones de subida funcionen correctamente tras la actualización.
-- [ ] **4. Monitorear en GCP:** Confirmar en Cloud Monitoring que se reciben eventos bajo la métrica `storage.googleapis.com/api/object_checksummed_write_count`.
+- [x] **3. Probar subidas:** Confirmado que `scripts/` no realiza subidas server-side a Cloud Storage (`0` usos en scripts); suites `npm run test:rules`, `npm run test:run` y build Vite (`npm run build`) verificadas tras actualizar `package-lock.json`.
+- [ ] **4. Monitorear en GCP (opcional):** Confirmar en Cloud Monitoring eventos bajo `storage.googleapis.com/api/object_checksummed_write_count` si en el futuro se ejecutan subidas desde Node (`firebase-admin` / `@google-cloud/storage`).
 
 ---
 
