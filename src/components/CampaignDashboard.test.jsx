@@ -59,12 +59,26 @@ describe('CampaignDashboard - Monitoring & Metadata', () => {
             id: 'log-1',
             seedId: 's1',
             seedName: 'Ceratonia siliqua',
+            markerCode: '26-12-P-014',
+            markerColor: 'Naranja',
             microsite: 'Nodriza Viva',
             orientation: 'Norte',
             holeCount: 1,
             quantity: '2',
             location: { lat: 38.2661, lng: -0.6865, acc: 2 },
             timestamp: { seconds: 1700000000 }
+        },
+        {
+            id: 'log-2',
+            seedId: 's1',
+            seedName: 'Tetraclinis articulata',
+            markerCode: '26-12-P-015',
+            microsite: 'Pino muerto / Rama caída',
+            orientation: 'Sur con techo',
+            holeCount: 1,
+            quantity: '3',
+            location: { lat: 38.2663, lng: -0.6867, acc: 2 },
+            timestamp: { seconds: 1700000100 }
         }
     ];
 
@@ -113,7 +127,7 @@ describe('CampaignDashboard - Monitoring & Metadata', () => {
 
         expect(screen.getByTestId('map-view')).toHaveAttribute('data-colored', 'true');
 
-        fireEvent.click(screen.getByRole('button', { name: 'Revisar' }));
+        fireEvent.click(screen.getAllByRole('button', { name: 'Revisar' })[0]);
 
         expect(screen.getByText('1. Estado Observado')).toBeInTheDocument();
 
@@ -138,6 +152,87 @@ describe('CampaignDashboard - Monitoring & Metadata', () => {
             lastSurvivingCount: 1,
             checkupCount: 1,
             lastCheckupBy: 'Lucía'
+        });
+    });
+
+    it('filters radar by physical code, shows Semillistas metrics, cotyledon guide and inherits previous defaults', async () => {
+        firestore.onSnapshot.mockImplementation((_q, cb) => {
+            cb({
+                docs: [
+                    {
+                        id: 'chk-t1',
+                        data: () => ({
+                            logId: 'log-1',
+                            phase: 'T1',
+                            status: 'alive',
+                            survivingCount: 2,
+                            sunlightSpringPct: 75,
+                            sunlightSummerPct: 25,
+                            weedCompetition: 2,
+                            timestamp: { seconds: 1700000500 }
+                        })
+                    }
+                ]
+            });
+            return vi.fn();
+        });
+
+        render(
+            <CampaignDashboard
+                db={mockDb}
+                appId="test-app"
+                campaign={mockCampaign}
+                user={{ uid: 'user-1', displayName: 'Lucía', isAnonymous: false }}
+                userProfile={{ displayName: 'Lucía' }}
+                logs={mockLogs}
+                seeds={mockSeeds}
+                onSelectRole={vi.fn()}
+                onBack={vi.fn()}
+                onLoginClick={vi.fn()}
+                isSuperAdmin={false}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Seguimiento' }));
+
+        expect(await screen.findByText('% Emergencia (T1)')).toBeInTheDocument();
+        expect(screen.getByText('Supervivencia 1 (Global)')).toBeInTheDocument();
+        expect(screen.getByText('Supervivencia 2 (Estival)')).toBeInTheDocument();
+
+        const codeInput = screen.getByLabelText('Buscar punto por código físico o especie');
+        fireEvent.change(codeInput, { target: { value: '014' } });
+
+        expect(screen.getByText('26-12-P-014')).toBeInTheDocument();
+        expect(screen.queryByText('26-12-P-015')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Revisar 1-toque 26-12-P-014/i }));
+
+        expect(screen.getByText(/Pre-carga desde T1/i)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'T2' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', { name: 'Primavera 75%' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', { name: 'Verano 25%' })).toHaveAttribute('aria-pressed', 'true');
+
+        fireEvent.click(screen.getByRole('button', { name: /Guía offline de cotiledones/i }));
+        expect(screen.getByText('Exactamente 5 acículas cotiledonares')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Espigada \(falta de luz\)/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Escarda realizada/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Conejo / Roedura' }));
+
+        fireEvent.click(screen.getByRole('button', { name: /Guardar Revisión/i }));
+
+        await waitFor(() => {
+            expect(firestore.addDoc).toHaveBeenCalledTimes(1);
+        });
+
+        expect(firestore.addDoc.mock.calls[0][1]).toMatchObject({
+            phase: 'T2',
+            sunlightSpringPct: 75,
+            sunlightSummerPct: 25,
+            weedCompetition: 2,
+            vigor: 'espigado_falta_luz',
+            weeded15cm: true,
+            causes: ['rabbit']
         });
     });
 });

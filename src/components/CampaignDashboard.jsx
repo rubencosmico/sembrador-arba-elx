@@ -16,7 +16,8 @@ import CheckupFormModal from './CheckupFormModal';
 import {
     CHECKUP_STATUSES,
     GROWTH_STAGES,
-    CHECKUP_CAUSES
+    CHECKUP_CAUSES,
+    VIGOR_OPTIONS
 } from '../utils/monitoringUtils';
 import { SOWER_EXPERIENCE_OPTIONS } from '../utils/sowingUtils';
 
@@ -184,6 +185,14 @@ const CampaignDashboard = ({
                 photoUrl,
                 reviewerId: user.uid,
                 reviewerName,
+                phase: formData.phase || null,
+                deadCount: typeof formData.deadCount === 'number' ? formData.deadCount : null,
+                halfAliveCount: typeof formData.halfAliveCount === 'number' ? formData.halfAliveCount : null,
+                sunlightSpringPct: typeof formData.sunlightSpringPct === 'number' ? formData.sunlightSpringPct : null,
+                sunlightSummerPct: typeof formData.sunlightSummerPct === 'number' ? formData.sunlightSummerPct : null,
+                weedCompetition: typeof formData.weedCompetition === 'number' ? formData.weedCompetition : null,
+                vigor: formData.vigor || null,
+                weeded15cm: typeof formData.weeded15cm === 'boolean' ? formData.weeded15cm : null,
                 timestamp: serverTimestamp()
             };
 
@@ -895,20 +904,62 @@ const CampaignDashboard = ({
                                                     {selectedLogCheckups.map((chk) => {
                                                         const cfg = CHECKUP_STATUSES[chk.status];
                                                         const stageLabel = GROWTH_STAGES.find((g) => g.id === chk.growthStage)?.label;
+                                                        const vigorLabel = VIGOR_OPTIONS.find((v) => v.id === chk.vigor)?.label;
                                                         return (
                                                             <div key={chk.id} className="rounded-2xl border border-white/10 bg-slate-950/60 p-4 space-y-2">
                                                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                                                    <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase ${cfg?.badgeClass || 'border-white/10 text-slate-300'}`}>
-                                                                        {cfg?.label || chk.status}
-                                                                    </span>
+                                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                                        {chk.phase && (
+                                                                            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-black uppercase text-emerald-300">
+                                                                                {chk.phase}
+                                                                            </span>
+                                                                        )}
+                                                                        <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase ${cfg?.badgeClass || 'border-white/10 text-slate-300'}`}>
+                                                                            {cfg?.label || chk.status}
+                                                                        </span>
+                                                                    </div>
                                                                     <span className="text-[10px] font-mono text-slate-500">
                                                                         {chk.timestamp?.seconds ? new Date(chk.timestamp.seconds * 1000).toLocaleDateString('es-ES') : 'Reciente'} · {chk.reviewerName || 'Voluntario'}
                                                                     </span>
                                                                 </div>
                                                                 {chk.status === 'alive' && (
                                                                     <p className="text-xs font-bold text-emerald-300">
-                                                                        {chk.survivingCount || 1} plántula(s) viva(s){stageLabel ? ` · ${stageLabel}` : ''}
+                                                                        {chk.survivingCount || 1} plántula(s) viva(s){stageLabel ? ` · ${stageLabel}` : ''}{vigorLabel ? ` · ${vigorLabel}` : ''}
                                                                     </p>
+                                                                )}
+                                                                {((chk.deadCount || 0) > 0 || (chk.halfAliveCount || 0) > 0 || typeof chk.sunlightSpringPct === 'number' || typeof chk.sunlightSummerPct === 'number' || typeof chk.weedCompetition === 'number' || chk.weeded15cm) && (
+                                                                    <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                                                                        {(chk.deadCount || 0) > 0 && (
+                                                                            <span className="rounded-md bg-rose-500/10 px-2 py-0.5 text-rose-300">
+                                                                                Secas: {chk.deadCount}
+                                                                            </span>
+                                                                        )}
+                                                                        {(chk.halfAliveCount || 0) > 0 && (
+                                                                            <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-amber-300">
+                                                                                Medio vivas: {chk.halfAliveCount}
+                                                                            </span>
+                                                                        )}
+                                                                        {typeof chk.sunlightSpringPct === 'number' && (
+                                                                            <span className="rounded-md bg-white/5 px-2 py-0.5 text-slate-300">
+                                                                                Sol prim.: {chk.sunlightSpringPct}%
+                                                                            </span>
+                                                                        )}
+                                                                        {typeof chk.sunlightSummerPct === 'number' && (
+                                                                            <span className="rounded-md bg-white/5 px-2 py-0.5 text-slate-300">
+                                                                                Sol ver.: {chk.sunlightSummerPct}%
+                                                                            </span>
+                                                                        )}
+                                                                        {typeof chk.weedCompetition === 'number' && (
+                                                                            <span className="rounded-md bg-white/5 px-2 py-0.5 text-slate-300">
+                                                                                Herbáceas: Nv.{chk.weedCompetition}
+                                                                            </span>
+                                                                        )}
+                                                                        {chk.weeded15cm && (
+                                                                            <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+                                                                                Escarda abril
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
                                                                 )}
                                                                 {chk.causes?.length > 0 && (
                                                                     <div className="flex flex-wrap gap-1.5">
@@ -1012,6 +1063,7 @@ const CampaignDashboard = ({
             {reviewingLog && (
                 <CheckupFormModal
                     log={reviewingLog}
+                    previousCheckups={checkups.filter((c) => c.logId === reviewingLog.id)}
                     onClose={() => setReviewingLog(null)}
                     onSave={handleSaveCheckup}
                     isSaving={isSavingCheckup}

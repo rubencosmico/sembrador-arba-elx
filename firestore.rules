@@ -139,6 +139,14 @@ service cloud.firestore {
     //   - reviewerId: string (required, 1..128 chars, == request.auth.uid on create; immutable)
     //   - reviewerName: string | null (optional, <= 150 chars)
     //   - timestamp: timestamp (required; immutable)
+    //   - phase: string | null (optional, 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6')
+    //   - deadCount: int | null (optional, 0..1000)
+    //   - halfAliveCount: int | null (optional, 0..1000)
+    //   - sunlightSpringPct: int | null (optional, 0..100)
+    //   - sunlightSummerPct: int | null (optional, 0..100)
+    //   - weedCompetition: int | null (optional, 0..3)
+    //   - vigor: string | null (optional, 'normal' | 'espigado_falta_luz' | 'debil')
+    //   - weeded15cm: bool | null (optional)
     //
     // Collection: artifacts/{appId}/public/data/seedProtocols/{protocolId}
     // Fields:
@@ -718,6 +726,25 @@ service cloud.firestore {
              );
     }
 
+    function isValidCheckupEcology(data) {
+      let phase = data.get('phase', null);
+      let deadCount = data.get('deadCount', null);
+      let halfAliveCount = data.get('halfAliveCount', null);
+      let sunSpring = data.get('sunlightSpringPct', null);
+      let sunSummer = data.get('sunlightSummerPct', null);
+      let weedComp = data.get('weedCompetition', null);
+      let vigor = data.get('vigor', null);
+      let weeded = data.get('weeded15cm', null);
+      return phase in [null, 'T1', 'T2', 'T3', 'T4', 'T5', 'T6'] &&
+             (deadCount == null || (deadCount is int && deadCount >= 0 && deadCount <= 1000)) &&
+             (halfAliveCount == null || (halfAliveCount is int && halfAliveCount >= 0 && halfAliveCount <= 1000)) &&
+             (sunSpring == null || (sunSpring is int && sunSpring >= 0 && sunSpring <= 100)) &&
+             (sunSummer == null || (sunSummer is int && sunSummer >= 0 && sunSummer <= 100)) &&
+             (weedComp == null || (weedComp is int && weedComp >= 0 && weedComp <= 3)) &&
+             vigor in [null, 'normal', 'espigado_falta_luz', 'debil'] &&
+             (weeded == null || weeded is bool);
+    }
+
     function isValidCheckup(data) {
       let surviving = data.get('survivingCount', null);
       let stage = data.get('growthStage', null);
@@ -727,7 +754,9 @@ service cloud.firestore {
       let reviewerName = data.get('reviewerName', null);
       return data.keys().hasOnly([
                'campaignId', 'logId', 'status', 'survivingCount', 'growthStage',
-               'causes', 'notes', 'photoUrl', 'reviewerId', 'reviewerName', 'timestamp'
+               'causes', 'notes', 'photoUrl', 'reviewerId', 'reviewerName', 'timestamp',
+               'phase', 'deadCount', 'halfAliveCount', 'sunlightSpringPct',
+               'sunlightSummerPct', 'weedCompetition', 'vigor', 'weeded15cm'
              ]) &&
              data.keys().hasAll(['campaignId', 'logId', 'status', 'reviewerId', 'timestamp']) &&
              validString(data.campaignId, 1, 128) &&
@@ -741,7 +770,8 @@ service cloud.firestore {
              (photoUrl == null || photoUrl == '' || (isValidUrl(photoUrl) && photoUrl.size() <= 2048)) &&
              validString(data.reviewerId, 1, 128) &&
              (reviewerName == null || (reviewerName is string && reviewerName.size() <= 150)) &&
-             data.timestamp is timestamp;
+             data.timestamp is timestamp &&
+             isValidCheckupEcology(data);
     }
 
     // ===============================================================

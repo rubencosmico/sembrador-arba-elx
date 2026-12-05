@@ -18,6 +18,9 @@ const ANON_USER_CLAIMS = { firebase: { sign_in_provider: 'anonymous' } };
 const logDocPath = (logId) =>
     `artifacts/${APP_ID}/public/data/logs/${logId}`;
 
+const checkupDocPath = (checkupId) =>
+    `artifacts/${APP_ID}/public/data/checkups/${checkupId}`;
+
 const campaignDocPath = (campId) =>
     `artifacts/${APP_ID}/public/data/campaigns/${campId}`;
 
@@ -238,5 +241,117 @@ describe('Firestore Security Rules — logs P0.2 & AST limits', () => {
         const freshRef = doc(ownerDb, logDocPath('log-no-legacy-add'));
         await assertSucceeds(setDoc(freshRef, makeBaseLog('sower-1')));
         await assertFails(updateDoc(freshRef, { photo: 'data:image/jpeg;base64,xyz' }));
+    });
+});
+
+describe('Firestore Security Rules — checkups P0.3', () => {
+    let testEnv;
+
+    const makeBaseCheckup = (reviewerId = 'reviewer-1') => ({
+        campaignId: 'camp-1',
+        logId: 'log-1',
+        status: 'alive',
+        survivingCount: 2,
+        growthStage: 'seedling',
+        causes: ['drought'],
+        notes: 'Revisión inicial',
+        photoUrl: null,
+        reviewerId,
+        reviewerName: 'Revisor',
+        timestamp: Timestamp.now()
+    });
+
+    beforeAll(async () => {
+        const rules = fs.readFileSync(RULES_PATH, 'utf8');
+        testEnv = await initializeTestEnvironment({
+            projectId: PROJECT_ID,
+            firestore: {
+                host: '127.0.0.1',
+                port: 8088,
+                rules
+            }
+        });
+    });
+
+    beforeEach(async () => {
+        await testEnv.clearFirestore();
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), campaignDocPath('camp-1')), {
+                name: 'Jornada Checkups',
+                status: 'active',
+                visibility: 'public',
+                ownerId: 'owner-1',
+                participants: ['owner-1', 'reviewer-1'],
+                createdAt: Timestamp.now()
+            });
+        });
+    });
+
+    afterAll(async () => {
+        if (testEnv) {
+            await testEnv.cleanup();
+        }
+    });
+
+    it('allows participant to create checkup with all 8 P0.3 ecological fields and rabbit cause', async () => {
+        const db = testEnv.authenticatedContext('reviewer-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            setDoc(doc(db, checkupDocPath('chk-p03')), {
+                ...makeBaseCheckup('reviewer-1'),
+                phase: 'T2',
+                deadCount: 1,
+                halfAliveCount: 1,
+                sunlightSpringPct: 75,
+                sunlightSummerPct: 25,
+                weedCompetition: 2,
+                vigor: 'espigado_falta_luz',
+                weeded15cm: true,
+                causes: ['rabbit']
+            })
+        );
+    });
+
+    it('preserves backward compatibility when omitting P0.3 checkup fields', async () => {
+        const db = testEnv.authenticatedContext('reviewer-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(setDoc(doc(db, checkupDocPath('chk-legacy')), makeBaseCheckup('reviewer-1')));
+    });
+
+    it('rejects invalid P0.3 checkup field values and unknown extra fields', async () => {
+        const db = testEnv.authenticatedContext('reviewer-1', REAL_USER_CLAIMS).firestore();
+
+        await assertFails(
+            setDoc(doc(db, checkupDocPath('chk-bad-phase')), {
+                ...makeBaseCheckup('reviewer-1'),
+                phase: 'T9'
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(db, checkupDocPath('chk-bad-vigor')), {
+                ...makeBaseCheckup('reviewer-1'),
+                vigor: 'malo'
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(db, checkupDocPath('chk-bad-weed')), {
+                ...makeBaseCheckup('reviewer-1'),
+                weedCompetition: 5
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(db, checkupDocPath('chk-bad-sun')), {
+                ...makeBaseCheckup('reviewer-1'),
+                sunlightSpringPct: 120
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(db, checkupDocPath('chk-extra')), {
+                ...makeBaseCheckup('reviewer-1'),
+                unexpectedField: true
+            })
+        );
     });
 });

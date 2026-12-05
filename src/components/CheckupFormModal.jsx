@@ -1,16 +1,43 @@
 import React, { useState } from 'react';
-import { X, Camera, Save, Check, AlertTriangle, Sprout } from 'lucide-react';
+import {
+    X, Camera, Save, Check, AlertTriangle, Sprout,
+    Sun, BookOpen, ChevronDown, Scissors, Tag
+} from 'lucide-react';
 import { compressImage } from '../utils/imageUtils';
 import {
     CHECKUP_STATUS_LIST,
     GROWTH_STAGES,
-    CHECKUP_CAUSES
+    CHECKUP_CAUSES,
+    CHECKUP_PHASES,
+    SUNLIGHT_PCT_OPTIONS,
+    WEED_COMPETITION_LEVELS,
+    VIGOR_OPTIONS,
+    COTYLEDON_FIELD_GUIDE,
+    isQuercusSpecies,
+    getNextCheckupPhase,
+    extractInheritedCheckupDefaults
 } from '../utils/monitoringUtils';
+import { resolveSeedProtocolGuidance } from '../utils/sowingUtils';
 
-const CheckupFormModal = ({ log, onClose, onSave, isSaving = false }) => {
+const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSaving = false }) => {
+    const isQuercus = isQuercusSpecies(log?.seedName);
+    const protocolGuidance = log
+        ? resolveSeedProtocolGuidance({ protocolId: log.protocolId, species: log.seedName })
+        : null;
+    const inherited = extractInheritedCheckupDefaults(previousCheckups);
+
+    const [phase, setPhase] = useState(() => getNextCheckupPhase(previousCheckups, log?.seedName));
     const [status, setStatus] = useState('alive');
     const [survivingCount, setSurvivingCount] = useState(1);
+    const [deadCount, setDeadCount] = useState(0);
+    const [halfAliveCount, setHalfAliveCount] = useState(0);
     const [growthStage, setGrowthStage] = useState('seedling');
+    const [vigor, setVigor] = useState('normal');
+    const [sunlightSpringPct, setSunlightSpringPct] = useState(inherited.sunlightSpringPct);
+    const [sunlightSummerPct, setSunlightSummerPct] = useState(inherited.sunlightSummerPct);
+    const [weedCompetition, setWeedCompetition] = useState(inherited.weedCompetition);
+    const [weeded15cm, setWeeded15cm] = useState(false);
+    const [showCotyledonGuide, setShowCotyledonGuide] = useState(false);
     const [causes, setCauses] = useState([]);
     const [notes, setNotes] = useState('');
     const [photoDataUrl, setPhotoDataUrl] = useState(null);
@@ -43,10 +70,19 @@ const CheckupFormModal = ({ log, onClose, onSave, isSaving = false }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const normalizedDeadCount = deadCount > 0 ? deadCount : (status === 'dead' ? 1 : 0);
         await onSave({
+            phase: phase || null,
             status,
             survivingCount: status === 'alive' ? survivingCount : 0,
+            deadCount: normalizedDeadCount,
+            halfAliveCount: halfAliveCount > 0 ? halfAliveCount : 0,
             growthStage: status === 'alive' ? growthStage : null,
+            vigor: status === 'alive' ? vigor : null,
+            sunlightSpringPct: typeof sunlightSpringPct === 'number' ? sunlightSpringPct : null,
+            sunlightSummerPct: typeof sunlightSummerPct === 'number' ? sunlightSummerPct : null,
+            weedCompetition: typeof weedCompetition === 'number' ? weedCompetition : null,
+            weeded15cm: Boolean(weeded15cm),
             causes,
             notes: notes.trim(),
             photoDataUrl
@@ -54,6 +90,11 @@ const CheckupFormModal = ({ log, onClose, onSave, isSaving = false }) => {
     };
 
     const originalPhoto = log.photoUrl && log.photoUrl !== 'PENDING' ? log.photoUrl : log.photo;
+    const hasInheritedValues =
+        inherited.sunlightSpringPct !== null ||
+        inherited.sunlightSummerPct !== null ||
+        inherited.weedCompetition !== null;
+    const showMortalityCounts = phase !== 'T1' || status === 'dead' || isQuercus;
 
     return (
         <div
@@ -79,12 +120,97 @@ const CheckupFormModal = ({ log, onClose, onSave, isSaving = false }) => {
                             <Sprout size={12} />
                             Revisión en Campo
                         </div>
-                        <h3 className="text-2xl font-black uppercase leading-tight text-white">
-                            {log.seedName || 'Punto de siembra'}
-                        </h3>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <h3 className="text-2xl font-black uppercase leading-tight text-white">
+                                {log.seedName || 'Punto de siembra'}
+                            </h3>
+                            {log.markerCode && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-xs font-black text-emerald-300">
+                                    <Tag size={11} />
+                                    {log.markerCode}
+                                </span>
+                            )}
+                        </div>
                         <p className="mt-1 text-xs font-medium text-slate-400">
                             {log.microsite || 'Sin micrositio'} • Orientación {log.orientation || '-'} • {log.holeCount || 1} golpe(s)
                         </p>
+                    </div>
+
+                    {previousCheckups.length > 0 && hasInheritedValues && (
+                        <div className="rounded-2xl border border-teal-500/30 bg-teal-500/10 p-3 text-xs text-teal-200">
+                            Pre-carga desde {inherited.inheritedFromPhase || 'revisión previa'}: insolación y herbáceas heredadas automáticamente. Ajusta solo si cambió en campo.
+                        </div>
+                    )}
+
+                    {/* Phase T1..T6 selector */}
+                    <div className="space-y-2">
+                        <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                            Campaña / Fase de Revisión
+                        </label>
+                        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                            {CHECKUP_PHASES.map((item) => {
+                                const active = phase === item.id;
+                                return (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        onClick={() => setPhase(item.id)}
+                                        aria-pressed={active}
+                                        className={`rounded-xl border px-2 py-2 text-[11px] font-black uppercase transition-all ${active
+                                            ? 'border-emerald-400 bg-emerald-500 text-slate-950 shadow-md'
+                                            : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                                            }`}
+                                    >
+                                        {item.id}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        {isQuercus && phase === 'T2' && (
+                            <p className="text-[11px] font-medium text-amber-300">
+                                Flujo Quercus: en T2 puedes estimar germinación sin T1 anotando vivas + medio vivas + secas.
+                            </p>
+                        )}
+                    </div>
+
+                    {/* Offline Cotyledon Identification Guide */}
+                    <div className="rounded-2xl border border-white/10 bg-slate-950/50">
+                        <button
+                            type="button"
+                            onClick={() => setShowCotyledonGuide((prev) => !prev)}
+                            aria-expanded={showCotyledonGuide}
+                            className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-emerald-300"
+                        >
+                            <span className="flex items-center gap-2">
+                                <BookOpen size={14} />
+                                Guía offline de cotiledones
+                            </span>
+                            <ChevronDown
+                                size={16}
+                                className={`transition-transform ${showCotyledonGuide ? 'rotate-180' : ''}`}
+                            />
+                        </button>
+                        {showCotyledonGuide && (
+                            <div className="space-y-2.5 border-t border-white/10 px-4 py-3 text-xs">
+                                {protocolGuidance?.cotyledonIdTip && (
+                                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-200">
+                                        <span className="block text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                                            Especie del golpe ({protocolGuidance.commonName})
+                                        </span>
+                                        <p className="mt-1 font-medium">{protocolGuidance.cotyledonIdTip}</p>
+                                    </div>
+                                )}
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                    {COTYLEDON_FIELD_GUIDE.map((card) => (
+                                        <div key={card.id} className="rounded-xl border border-white/10 bg-slate-900 p-2.5">
+                                            <p className="font-black text-white">{card.species}</p>
+                                            <p className="mt-0.5 font-bold text-emerald-300">{card.keyTrait}</p>
+                                            <p className="mt-0.5 text-[11px] text-slate-400">{card.lookAlikeWarning}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {originalPhoto && (
@@ -182,8 +308,169 @@ const CheckupFormModal = ({ log, onClose, onSave, isSaving = false }) => {
                                     ))}
                                 </div>
                             </div>
+
+                            <div className="space-y-2">
+                                <label className="block text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                                    Vigor de Plántula
+                                </label>
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                    {VIGOR_OPTIONS.map((opt) => (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => setVigor(opt.id)}
+                                            aria-pressed={vigor === opt.id}
+                                            className={`rounded-xl border px-3 py-2 text-left text-[11px] font-bold transition-all ${vigor === opt.id
+                                                ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+                                                : 'border-white/10 bg-slate-900 text-slate-400 hover:text-white'
+                                                }`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
                         </div>
                     )}
+
+                    {/* Secas / Medio vivas count (T2+ or Quercus or dead) */}
+                    {showMortalityCounts && (
+                        <div className="grid grid-cols-2 gap-3 rounded-2xl border border-white/10 bg-slate-950/50 p-4">
+                            <div>
+                                <label
+                                    htmlFor="checkup-dead-count"
+                                    className="block text-[10px] font-black uppercase tracking-widest text-slate-400"
+                                >
+                                    Secas (ud.)
+                                </label>
+                                <input
+                                    id="checkup-dead-count"
+                                    type="number"
+                                    min={0}
+                                    max={1000}
+                                    value={deadCount}
+                                    onChange={(e) => setDeadCount(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                                    className="mt-1.5 w-full rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-sm font-black text-white outline-none focus:border-emerald-500"
+                                />
+                            </div>
+                            <div>
+                                <label
+                                    htmlFor="checkup-half-alive-count"
+                                    className="block text-[10px] font-black uppercase tracking-widest text-slate-400"
+                                >
+                                    Medio vivas (Quercus)
+                                </label>
+                                <input
+                                    id="checkup-half-alive-count"
+                                    type="number"
+                                    min={0}
+                                    max={1000}
+                                    value={halfAliveCount}
+                                    onChange={(e) => setHalfAliveCount(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                                    className="mt-1.5 w-full rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-sm font-black text-white outline-none focus:border-emerald-500"
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Semillistas ecological microsite metrics */}
+                    <div className="space-y-4 rounded-2xl border border-white/10 bg-slate-950/50 p-4">
+                        <div className="space-y-2">
+                            <label className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-amber-300">
+                                <Sun size={12} />
+                                % Insolación Primavera
+                            </label>
+                            <div className="flex gap-1.5">
+                                {SUNLIGHT_PCT_OPTIONS.map((pct) => {
+                                    const active = sunlightSpringPct === pct;
+                                    return (
+                                        <button
+                                            key={pct}
+                                            type="button"
+                                            aria-label={`Primavera ${pct}%`}
+                                            aria-pressed={active}
+                                            onClick={() => setSunlightSpringPct(active ? null : pct)}
+                                            className={`flex-1 rounded-xl py-2 text-xs font-black transition-all ${active
+                                                ? 'bg-amber-400 text-slate-950 shadow-sm'
+                                                : 'bg-slate-900 text-slate-400 hover:text-white'
+                                                }`}
+                                        >
+                                            {pct}%
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-orange-300">
+                                <Sun size={12} />
+                                % Insolación Verano
+                            </label>
+                            <div className="flex gap-1.5">
+                                {SUNLIGHT_PCT_OPTIONS.map((pct) => {
+                                    const active = sunlightSummerPct === pct;
+                                    return (
+                                        <button
+                                            key={pct}
+                                            type="button"
+                                            aria-label={`Verano ${pct}%`}
+                                            aria-pressed={active}
+                                            onClick={() => setSunlightSummerPct(active ? null : pct)}
+                                            className={`flex-1 rounded-xl py-2 text-xs font-black transition-all ${active
+                                                ? 'bg-orange-400 text-slate-950 shadow-sm'
+                                                : 'bg-slate-900 text-slate-400 hover:text-white'
+                                                }`}
+                                        >
+                                            {pct}%
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                                Competencia Herbácea (Nivel 0–3)
+                            </label>
+                            <div className="grid grid-cols-2 gap-2">
+                                {WEED_COMPETITION_LEVELS.map((lvl) => {
+                                    const active = weedCompetition === lvl.value;
+                                    return (
+                                        <button
+                                            key={lvl.value}
+                                            type="button"
+                                            aria-pressed={active}
+                                            onClick={() => setWeedCompetition(active ? null : lvl.value)}
+                                            className={`rounded-xl border px-3 py-2 text-left transition-all ${active
+                                                ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+                                                : 'border-white/10 bg-slate-900 text-slate-400 hover:text-white'
+                                                }`}
+                                        >
+                                            <span className="block text-[11px] font-black">{lvl.label}</span>
+                                            <span className="block text-[10px] opacity-75">{lvl.description}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            aria-pressed={weeded15cm}
+                            onClick={() => setWeeded15cm((prev) => !prev)}
+                            className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition-all ${weeded15cm
+                                ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200'
+                                : 'border-white/10 bg-slate-900 text-slate-400 hover:text-white'
+                                }`}
+                        >
+                            <span className="flex items-center gap-2">
+                                <Scissors size={14} />
+                                Escarda realizada (15–20 cm en abril)
+                            </span>
+                            {weeded15cm && <Check size={15} />}
+                        </button>
+                    </div>
 
                     {/* Causes / field stressors */}
                     <div className="space-y-2.5">
@@ -283,4 +570,3 @@ const CheckupFormModal = ({ log, onClose, onSave, isSaving = false }) => {
 };
 
 export default CheckupFormModal;
-

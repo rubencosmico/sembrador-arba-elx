@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
     Navigation, Sprout, CloudRain, Thermometer, BarChart3,
-    Camera, CheckCircle2, MapPin, PlusCircle
+    Camera, CheckCircle2, MapPin, PlusCircle, Search, X, Tag
 } from 'lucide-react';
 import MapView from './MapView';
 import {
@@ -13,6 +13,7 @@ import {
     computeMonitoringStats,
     fetchPostSowingRainfall
 } from '../utils/monitoringUtils';
+import { MARKER_COLORS } from '../utils/sowingUtils';
 import { formatGpsAccuracy } from '../utils/mapLayers';
 
 const BreakdownBars = ({ title, items }) => {
@@ -54,12 +55,14 @@ const MonitoringRadarView = ({
     campaign,
     logs = [],
     seeds = [],
+    checkups = [],
     onSelectLog,
     onStartReview,
     isRealUser,
     onLoginClick
 }) => {
     const [radarFilter, setRadarFilter] = useState('all'); // 'all' | 'unreviewed' | 'alive' | 'issues'
+    const [codeQuery, setCodeQuery] = useState('');
     const [userGps, setUserGps] = useState(null);
     const [isRadarActive, setIsRadarActive] = useState(false);
     const [gpsError, setGpsError] = useState('');
@@ -119,7 +122,11 @@ const MonitoringRadarView = ({
         }
     };
 
-    const stats = useMemo(() => computeMonitoringStats(logs, seeds), [logs, seeds]);
+    const stats = useMemo(
+        () => computeMonitoringStats(logs, seeds, checkups),
+        [logs, seeds, checkups]
+    );
+    const { semillistas } = stats;
 
     // Compute climate summary (Open-Meteo Archive API) from campaign start/first log until yesterday
     const climateQuery = useMemo(() => {
@@ -166,12 +173,31 @@ const MonitoringRadarView = ({
     }, [climateQuery]);
 
     const sortedRadarLogs = useMemo(() => {
+        const normalizedQuery = codeQuery.trim().toLowerCase();
+
         const filtered = logs.filter((log) => {
-            if (radarFilter === 'unreviewed') return !log.lastCheckupStatus;
-            if (radarFilter === 'alive') return log.lastCheckupStatus === 'alive';
-            if (radarFilter === 'issues') return ['dead', 'predated', 'not_found'].includes(log.lastCheckupStatus);
-            return true;
+            if (radarFilter === 'unreviewed' && log.lastCheckupStatus) return false;
+            if (radarFilter === 'alive' && log.lastCheckupStatus !== 'alive') return false;
+            if (radarFilter === 'issues' && !['dead', 'predated', 'not_found'].includes(log.lastCheckupStatus)) return false;
+
+            if (!normalizedQuery) return true;
+            return [
+                log.markerCode,
+                log.markerColor,
+                log.seedName,
+                log.microsite,
+                log.notes
+            ].some((value) => String(value || '').toLowerCase().includes(normalizedQuery));
         });
+
+        const getCodeMatchRank = (log) => {
+            if (!normalizedQuery) return 2;
+            const code = String(log.markerCode || '').toLowerCase();
+            if (!code) return 2;
+            if (code === normalizedQuery || code.endsWith(`-${normalizedQuery}`) || code.endsWith(normalizedQuery)) return 0;
+            if (code.includes(normalizedQuery)) return 1;
+            return 2;
+        };
 
         return filtered
             .map((log) => {
@@ -181,9 +207,12 @@ const MonitoringRadarView = ({
                 const bearing = userGps && distanceMeters !== null
                     ? calculateBearingCardinal(userGps.lat, userGps.lng, log.location.lat, log.location.lng)
                     : '';
-                return { log, distanceMeters, bearing };
+                return { log, distanceMeters, bearing, codeRank: getCodeMatchRank(log) };
             })
             .sort((a, b) => {
+                if (normalizedQuery && a.codeRank !== b.codeRank) {
+                    return a.codeRank - b.codeRank;
+                }
                 if (userGps) {
                     if (a.distanceMeters !== null && b.distanceMeters !== null) {
                         return a.distanceMeters - b.distanceMeters;
@@ -195,7 +224,17 @@ const MonitoringRadarView = ({
                 const revB = b.log.lastCheckupStatus ? 1 : 0;
                 return revA - revB;
             });
-    }, [logs, radarFilter, userGps]);
+    }, [logs, radarFilter, codeQuery, userGps]);
+
+    const singleCodeMatch = codeQuery.trim() && sortedRadarLogs.length === 1 ? sortedRadarLogs[0].log : null;
+
+    const handleCodeInputKeyDown = (e) => {
+        if (e.key === 'Enter' && singleCodeMatch) {
+            e.preventDefault();
+            if (isRealUser) onStartReview(singleCodeMatch);
+            else onLoginClick?.();
+        }
+    };
 
     return (
         <div className="space-y-6 animate-fade-in">
@@ -252,6 +291,64 @@ const MonitoringRadarView = ({
                     ) : (
                         <p className="mt-2 text-xs text-slate-400">Sin datos climáticos disponibles</p>
                     )}
+                </div>
+            </div>
+
+            {/* Official Semillistas Survival Metrics (T1 Emergence, S1 Global, S2 Post-Summer) */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="rounded-3xl border border-emerald-500/20 bg-slate-950/60 p-4 space-y-1">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                        % Emergencia (T1)
+                    </p>
+                    <div className="flex items-baseline gap-2">
+                        <span className="text-2xl font-black text-white">
+                            {semillistas.emergenceSeedPct !== null ? `${semillistas.emergenceSeedPct}%` : '--'}
+                        </span>
+                        <span className="text-xs font-bold text-slate-400">
+                            {semillistas.emergenceHolePct !== null
+                                ? `${semillistas.emergenceHolePct}% golpes`
+                                : 'Sin datos T1'}
+                        </span>
+                    </div>
+                    <p className="text-[11px] font-medium text-slate-400">
+                        {semillistas.t1EvaluatedLogs > 0
+                            ? `${semillistas.totalT1Emerged}/${semillistas.totalT1SownSeeds} sem.${semillistas.quercusEstimatedLogs > 0 ? ` · incl. ${semillistas.quercusEstimatedLogs} Quercus sin T1` : ''}`
+                            : 'Registra revisiones T1 (primavera) para calcular germinación.'}
+                    </p>
+                </div>
+
+                <div className="rounded-3xl border border-teal-500/20 bg-slate-950/60 p-4 space-y-1">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-teal-400">
+                        Supervivencia 1 (Global)
+                    </p>
+                    <div className="flex items-baseline gap-2">
+                        <span className="text-2xl font-black text-white">
+                            {semillistas.survival1Pct !== null ? `${semillistas.survival1Pct}%` : '--'}
+                        </span>
+                        <span className="text-xs font-bold text-slate-400">T2 / Sembradas T0</span>
+                    </div>
+                    <p className="text-[11px] font-medium text-slate-400">
+                        {semillistas.t2EvaluatedLogs > 0
+                            ? `${semillistas.totalT2Alive}/${semillistas.totalT2SownSeeds} sem.${semillistas.totalT2HalfAlive > 0 ? ` · ${semillistas.totalT2HalfAlive} medio vivas` : ''}`
+                            : 'Pendiente de revisión post-estival (T2+).'}
+                    </p>
+                </div>
+
+                <div className="rounded-3xl border border-amber-500/20 bg-slate-950/60 p-4 space-y-1">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-amber-400">
+                        Supervivencia 2 (Estival)
+                    </p>
+                    <div className="flex items-baseline gap-2">
+                        <span className="text-2xl font-black text-white">
+                            {semillistas.survival2Pct !== null ? `${semillistas.survival2Pct}%` : '--'}
+                        </span>
+                        <span className="text-xs font-bold text-slate-400">T2 / Vivas T1</span>
+                    </div>
+                    <p className="text-[11px] font-medium text-slate-400">
+                        {semillistas.s2BaselineCount > 0
+                            ? `${semillistas.s2AliveCount}/${semillistas.s2BaselineCount} emerg. superan el verano`
+                            : 'Requiere golpes emergidos con revisión T1 y T2.'}
+                    </p>
                 </div>
             </div>
 
@@ -336,10 +433,49 @@ const MonitoringRadarView = ({
                     </div>
                 </div>
 
+                {/* Buscador instantáneo por código físico */}
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <div className="relative flex-1">
+                        <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                            type="search"
+                            value={codeQuery}
+                            onChange={(e) => setCodeQuery(e.target.value)}
+                            onKeyDown={handleCodeInputKeyDown}
+                            placeholder="Código físico (ej. 014) o especie..."
+                            aria-label="Buscar punto por código físico o especie"
+                            className="w-full rounded-2xl border border-white/10 bg-slate-950 pl-10 pr-9 py-2.5 text-sm font-medium text-white placeholder:text-slate-500 outline-none focus:border-emerald-500"
+                        />
+                        {codeQuery && (
+                            <button
+                                type="button"
+                                aria-label="Limpiar búsqueda de código físico"
+                                onClick={() => setCodeQuery('')}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                            >
+                                <X size={15} />
+                            </button>
+                        )}
+                    </div>
+                    {singleCodeMatch && (
+                        <button
+                            type="button"
+                            onClick={() => (isRealUser ? onStartReview(singleCodeMatch) : onLoginClick?.())}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-emerald-400 px-4 py-2.5 text-xs font-black uppercase text-slate-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-300 shrink-0"
+                        >
+                            <Tag size={13} />
+                            <span>Revisar 1-toque {singleCodeMatch.markerCode || singleCodeMatch.seedName}</span>
+                        </button>
+                    )}
+                </div>
+
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {sortedRadarLogs.map(({ log, distanceMeters, bearing }) => {
                         const statusCfg = log.lastCheckupStatus ? CHECKUP_STATUSES[log.lastCheckupStatus] : null;
                         const photoSrc = log.photoUrl && log.photoUrl !== 'PENDING' ? log.photoUrl : log.photo;
+                        const colorDot = log.markerColor
+                            ? (MARKER_COLORS.find((c) => c.id === log.markerColor)?.dotClass || 'bg-emerald-400')
+                            : null;
 
                         return (
                             <div
@@ -363,6 +499,12 @@ const MonitoringRadarView = ({
                                             <span className="truncate text-sm font-black uppercase text-white">
                                                 {log.seedName}
                                             </span>
+                                            {log.markerCode && (
+                                                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-black text-emerald-300">
+                                                    {colorDot && <span className={`h-2 w-2 rounded-full ${colorDot}`} />}
+                                                    {log.markerCode}
+                                                </span>
+                                            )}
                                             {distanceMeters !== null && (
                                                 <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/20 px-2 py-0.5 font-mono text-[10px] font-black text-blue-300">
                                                     <MapPin size={10} />
