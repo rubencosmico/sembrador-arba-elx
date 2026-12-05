@@ -99,5 +99,5 @@
 
 ---
 
-## Etapa 5: Mantenimiento Técnico Adicional (COMPLETADA EN `main` — MONITOREO GCP OPCIONAL)
-- [x] **Revisión de SDKs de Cloud Storage (`TODO.md`):** Actualizado `@google-cloud/storage` (`7.18.0` → **`7.22.0`** `>= 7.19.0`) y `firebase-admin` (`13.6.0` → **`13.10.0`**) en `package-lock.json` (`scripts/` no ejecuta subidas server-side a GCS; las subidas de fotos en navegador usan `firebase@^12.7.0`). *Queda solo verificación manual opcional en Cloud Monitoring (`storage.googleapis.com/api/object_checksummed_write_count`).*
+## Etapa 5: Mantenimiento Técnico Adicional (COMPLETADA EN `main`)
+- [x] **Revisión de SDKs de Cloud Storage:** Actualizado `@google-cloud/storage` (`7.18.0` → **`7.22.0`** `>= 7.19.0`) y `firebase-admin` (`13.6.0` → **`13.10.0`**) en `package-lock.json`; `scripts/` no ejecuta subidas server-side a Cloud Storage (las fotos de campo usan el SDK Web modular `firebase@^12.7.0`), por lo que el `TODO.md` queda cerrado y eliminado.
