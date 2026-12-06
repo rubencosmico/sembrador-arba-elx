@@ -15,6 +15,8 @@ import {
     computeProtocolFieldStats
 } from '../utils/seedProtocolsCatalog';
 import SeedLabCalculatorsPanel from './SeedLabCalculatorsPanel';
+import { ThemeToggleButton } from '../context/ThemeContext';
+import { useToast } from './ui/ToastProvider';
 
 const INITIAL_FORM_STATE = {
     commonName: '',
@@ -52,6 +54,7 @@ const SeedLabView = ({
     const [verifyingId, setVerifyingId] = useState(null);
     const [submitError, setSubmitError] = useState('');
     const [showCalculators, setShowCalculators] = useState(false);
+    const { toast } = useToast();
 
     useEffect(() => {
         if (!selectedProtocol && !showCreateModal) return undefined;
@@ -242,7 +245,7 @@ const SeedLabView = ({
             );
         } catch (err) {
             console.error('[SeedLabView] Error verificando protocolo:', err);
-            alert('No se pudo verificar el protocolo.');
+            toast({ type: 'error', message: 'No se pudo verificar el protocolo.' });
         } finally {
             setVerifyingId(null);
         }
@@ -287,7 +290,9 @@ const SeedLabView = ({
                 <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
                         <button
+                            type="button"
                             onClick={onBack}
+                            aria-label="Volver al inicio"
                             className="p-2.5 bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 transition-colors"
                             title="Volver al inicio"
                         >
@@ -305,6 +310,7 @@ const SeedLabView = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
+                        <ThemeToggleButton />
                         <div className="flex items-center gap-2 bg-slate-800/80 border border-slate-700 rounded-2xl px-3.5 py-2 text-xs">
                             <span className="text-emerald-400 font-black">{verifiedCount} verificados</span>
                             <span className="text-slate-600">·</span>

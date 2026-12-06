@@ -289,7 +289,7 @@ describe('SowingForm', () => {
             fireEvent.click(screen.getByRole('button', { name: /Bloqueo RTK/i }));
 
             fireEvent.click(screen.getByText('Registrar Siembra'));
-            expect(alertSpy).toHaveBeenCalledWith(expect.stringMatching(/Bloqueo RTK activo/i));
+            expect(screen.getByRole('alert')).toHaveTextContent(/Bloqueo RTK activo/i);
             expect(onSaveMock).not.toHaveBeenCalled();
 
             fireEvent.click(screen.getByRole('button', { name: /Promediar 5 s/i }));

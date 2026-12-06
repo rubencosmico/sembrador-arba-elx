@@ -39,11 +39,14 @@ import {
 import { mergeProtocolsWithCommunity } from '../utils/seedProtocolsCatalog';
 import MapView from './MapView';
 import Breadcrumbs from './Breadcrumbs';
+import { ThemeToggleButton } from '../context/ThemeContext';
+import { useToast } from './ui/ToastProvider';
 
 const CampaignManager = ({
     db, appId, user, isSuperAdmin, onBack,
     initialCampaignId, onNavigate, campaign, role
 }) => {
+    const { toast, confirmDialog } = useToast();
     const [allCampaigns, setAllCampaigns] = useState([]);
     const [loadingCampaigns, setLoadingCampaigns] = useState(true);
     const [editingCampaign, setEditingCampaign] = useState(null); // Simple name edit
@@ -99,6 +102,7 @@ const CampaignManager = ({
     const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
     const [isDeleting, setIsDeleting] = useState(false);
     const [saveStatus, setSaveStatus] = useState('idle');
+    const [assignError, setAssignError] = useState('');
     const [showFilters, setShowFilters] = useState(false);
     const [filters, setFilters] = useState({
         seedId: '',
@@ -255,7 +259,7 @@ const CampaignManager = ({
             setIsCreatingCampaign(false);
         } catch (e) {
             console.error(e);
-            alert("Error creando jornada");
+            toast({ type: 'error', message: 'Error creando jornada' });
         }
     };
 
@@ -268,7 +272,7 @@ const CampaignManager = ({
         } catch (e) {
             console.error(e);
             setSaveStatus('error');
-            alert("Error actualizando jornada");
+            toast({ type: 'error', message: 'Error actualizando jornada' });
         }
     };
 
@@ -325,16 +329,23 @@ const CampaignManager = ({
             });
         } catch (e) {
             console.error(e);
-            alert("Error añadiendo lote");
+            toast({ type: 'error', message: 'Error añadiendo lote' });
         }
     };
 
     const handleDeleteSeed = async (seedId) => {
-        if (!window.confirm("¿Seguro que quieres borrar este lote de semillas?")) return;
+        const confirmed = await confirmDialog({
+            title: 'Eliminar lote de semillas',
+            message: '¿Seguro que quieres borrar este lote de semillas?',
+            confirmLabel: 'Sí, borrar lote',
+            destructive: true
+        });
+        if (!confirmed) return;
         try {
             await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'seeds', seedId), {
                 deleted: true
             });
+            toast({ type: 'success', message: 'Lote eliminado.' });
             // Or actual delete if preferred, but soft delete is safer
         } catch (e) { console.error(e); }
     };
@@ -354,9 +365,12 @@ const CampaignManager = ({
 
         if (totalWithNewAssignment > seedTotalQuantity) {
             const available = seedTotalQuantity - otherAssignmentsTotal;
-            alert(`No puedes asignar ${newQty} semillas. Solo quedan ${available} disponibles en este lote.`);
+            const message = `No puedes asignar ${newQty} semillas. Solo quedan ${available} disponibles en este lote.`;
+            setAssignError(message);
+            toast({ type: 'warning', message });
             return;
         }
+        setAssignError('');
 
         // Update or add assignment
         const newAssignments = [...currentAssignments.filter(a => a.userId !== userId)];
@@ -390,12 +404,12 @@ const CampaignManager = ({
     const handleDeleteCampaign = async (campId) => {
         const camp = allCampaigns.find(c => c.id === campId);
         if (!camp || (user?.uid !== camp.ownerId && !isSuperAdmin)) {
-            alert("Solo el propietario o un administrador puede borrar la jornada.");
+            toast({ type: 'error', message: 'Solo el propietario o un administrador puede borrar la jornada.' });
             return;
         }
 
         if (deleteConfirmationText.trim().toLowerCase() !== 'borrar') {
-            alert("Para confirmar, debes escribir 'borrar'.");
+            toast({ type: 'warning', message: "Para confirmar, debes escribir 'borrar'." });
             return;
         }
 
@@ -428,7 +442,7 @@ const CampaignManager = ({
             setSelectedCampaignId(null);
         } catch (e) {
             console.error(e);
-            alert("Error eliminando la jornada");
+            toast({ type: 'error', message: 'Error eliminando la jornada' });
         } finally {
             setIsDeleting(false);
         }
@@ -595,7 +609,7 @@ const CampaignManager = ({
             <div className="min-h-screen bg-slate-900 text-white font-sans pb-24">
                 <header className="sticky top-0 z-40 bg-slate-900/80 backdrop-blur-md px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5">
                     <div className="flex items-center gap-4">
-                        <button onClick={() => setSelectedCampaignId(null)} className="p-2 bg-white/5 rounded-xl hover:bg-white/10 transition-colors">
+                        <button type="button" onClick={() => setSelectedCampaignId(null)} aria-label="Volver a jornadas" className="p-2.5 bg-white/5 rounded-xl hover:bg-white/10 transition-colors">
                             <ArrowLeft />
                         </button>
                         <div className="flex flex-col">
@@ -622,7 +636,9 @@ const CampaignManager = ({
                         </div>
                     </div>
 
-                    <div className="flex bg-white/5 p-1 rounded-2xl border border-white/5 overflow-x-auto no-scrollbar">
+                    <div className="flex items-center gap-2">
+                        <ThemeToggleButton />
+                        <div className="flex bg-white/5 p-1 rounded-2xl border border-white/5 overflow-x-auto no-scrollbar">
                         {[
                             { id: 'config', label: 'Ajustes', icon: Edit2 },
                             { id: 'seeds', label: 'Lotes', icon: Package },
@@ -640,6 +656,7 @@ const CampaignManager = ({
                                 <span>{tab.label}</span>
                             </button>
                         ))}
+                        </div>
                     </div>
                 </header>
 
@@ -857,8 +874,8 @@ const CampaignManager = ({
                                         <button
                                             onClick={() => {
                                                 const link = `${window.location.origin}?join=${camp.id}`;
-                                                navigator.clipboard.writeText(link);
-                                                alert("¡Copiado! Envía este link a tus sembradores.");
+                                                navigator.clipboard?.writeText(link);
+                                                toast({ type: 'success', message: '¡Enlace copiado! Envíalo a tus sembradores.' });
                                             }}
                                             className="p-3 bg-emerald-500 text-slate-950 rounded-2xl hover:scale-105 active:scale-95 transition-all shadow-lg shadow-emerald-500/20"
                                             title="Copiar enlace de invitación"
@@ -1224,6 +1241,14 @@ const CampaignManager = ({
                             </section>
 
                             <section className="lg:col-span-2 space-y-6">
+                                {assignError && (
+                                    <div role="alert" className="p-3.5 rounded-2xl bg-amber-100 border border-amber-400 text-amber-950 text-xs font-bold flex items-center justify-between gap-3">
+                                        <span>{assignError}</span>
+                                        <button type="button" onClick={() => setAssignError('')} aria-label="Cerrar aviso" className="p-1 text-amber-900">
+                                            <X size={16} />
+                                        </button>
+                                    </div>
+                                )}
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     {campSeeds.filter(s => !s.deleted).map(seed => {
                                         const seedTotalQuantity = seed.totalQuantity ?? seed.quantity ?? 0;
@@ -1245,7 +1270,12 @@ const CampaignManager = ({
                                                     <div className="flex-1">
                                                         <div className="flex justify-between items-start">
                                                             <h4 className="font-black text-xl text-emerald-400 leading-tight uppercase">{seed.species}</h4>
-                                                            <button onClick={() => handleDeleteSeed(seed.id)} className="text-slate-700 hover:text-red-500 transition-colors">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDeleteSeed(seed.id)}
+                                                                aria-label={`Eliminar lote ${seed.species}`}
+                                                                className="p-2 text-slate-400 hover:text-red-500 transition-colors"
+                                                            >
                                                                 <Trash2 size={16} />
                                                             </button>
                                                         </div>

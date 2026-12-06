@@ -18,6 +18,7 @@ import {
     extractInheritedCheckupDefaults
 } from '../utils/monitoringUtils';
 import { resolveSeedProtocolGuidance } from '../utils/sowingUtils';
+import { useToast } from './ui/ToastProvider';
 
 const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSaving = false }) => {
     const isQuercus = isQuercusSpecies(log?.seedName);
@@ -27,6 +28,7 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
     const inherited = extractInheritedCheckupDefaults(previousCheckups);
 
     const [phase, setPhase] = useState(() => getNextCheckupPhase(previousCheckups, log?.seedName));
+    const { toast } = useToast();
     const [status, setStatus] = useState('alive');
     const [survivingCount, setSurvivingCount] = useState(1);
     const [deadCount, setDeadCount] = useState(0);
@@ -62,7 +64,7 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
             setPhotoDataUrl(compressed);
         } catch (err) {
             console.error('Error compressing checkup photo', err);
-            alert('Error al procesar la imagen.');
+            toast({ type: 'error', message: 'Error al procesar la imagen.' });
         } finally {
             setIsProcessingPhoto(false);
         }

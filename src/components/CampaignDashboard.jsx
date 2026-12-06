@@ -11,6 +11,8 @@ import {
 import { ref, uploadString, getDownloadURL } from 'firebase/storage';
 import MapView from './MapView';
 import Breadcrumbs from './Breadcrumbs';
+import { ThemeToggleButton } from '../context/ThemeContext';
+import { useToast } from './ui/ToastProvider';
 import MonitoringRadarView from './MonitoringRadarView';
 import CheckupFormModal from './CheckupFormModal';
 import {
@@ -35,6 +37,7 @@ const CampaignDashboard = ({
     const [reviewingLog, setReviewingLog] = useState(null);
     const [checkups, setCheckups] = useState([]);
     const [isSavingCheckup, setIsSavingCheckup] = useState(false);
+    const { toast } = useToast();
     const [expandedSpecies, setExpandedSpecies] = useState(null);
     const [showFilters, setShowFilters] = useState(false);
     const [showCommunityModal, setShowCommunityModal] = useState(false);
@@ -224,7 +227,7 @@ const CampaignDashboard = ({
             setReviewingLog(null);
         } catch (err) {
             console.error('Error guardando revisión:', err);
-            alert('No se pudo guardar la revisión. Verifica tu conexión y permisos.');
+            toast({ type: 'error', message: 'No se pudo guardar la revisión. Verifica tu conexión y permisos.' });
         } finally {
             setIsSavingCheckup(false);
         }
@@ -266,7 +269,7 @@ const CampaignDashboard = ({
             {/* Header */}
             <header className="sticky top-0 z-40 bg-slate-950/80 backdrop-blur-md border-b border-white/5 px-6 py-4 flex items-center justify-between">
                 <div className="flex items-center gap-4">
-                    <button onClick={onBack} className="p-2 bg-white/5 rounded-xl hover:bg-white/10 transition-colors">
+                    <button type="button" onClick={onBack} aria-label="Volver" className="p-2.5 bg-white/5 rounded-xl hover:bg-white/10 transition-colors">
                         <ArrowLeft size={20} />
                     </button>
                     <div className="flex flex-col">
@@ -292,6 +295,7 @@ const CampaignDashboard = ({
                 </div>
 
                 <div className="flex items-center gap-2">
+                    <ThemeToggleButton />
                     {isActive && isRealUser && !isSowDisabled && (
                         <button
                             type="button"
@@ -587,7 +591,7 @@ const CampaignDashboard = ({
                                     return;
                                 }
                                 if (!canReview) {
-                                    alert('Solo los participantes o gestores de esta jornada privada pueden registrar revisiones.');
+                                    toast({ type: 'warning', message: 'Solo los participantes o gestores de esta jornada privada pueden registrar revisiones.' });
                                     return;
                                 }
                                 setReviewingLog(log);

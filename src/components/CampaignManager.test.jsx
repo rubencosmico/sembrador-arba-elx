@@ -168,7 +168,7 @@ describe('CampaignManager', () => {
         const inputs = screen.getAllByPlaceholderText('0');
         const legacySeedInput = inputs[inputs.length - 1];
         fireEvent.change(legacySeedInput, { target: { value: '40' } });
-        expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('Solo quedan 35 disponibles'));
+        expect(screen.getByRole('alert')).toHaveTextContent(/Solo quedan 35 disponibles/i);
 
         fireEvent.change(legacySeedInput, { target: { value: '15' } });
         await waitFor(() => {

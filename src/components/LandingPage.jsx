@@ -4,6 +4,7 @@ import { MapContainer, Marker, Popup } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import MapLayerControl from './MapLayerControl';
+import { ThemeToggleButton } from '../context/ThemeContext';
 
 // Fix for default marker icon
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
@@ -157,6 +158,7 @@ const LandingPage = ({
                 </button>
 
                 <div className="flex items-center space-x-2 sm:space-x-3 relative" ref={userMenuRef}>
+                    <ThemeToggleButton />
                     {onSeedLabClick && (
                         <button
                             type="button"
