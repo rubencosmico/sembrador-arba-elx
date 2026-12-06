@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     X, Camera, Save, Check, AlertTriangle, Sprout,
     Sun, BookOpen, ChevronDown, Scissors, Tag
@@ -45,6 +45,15 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
     const [notes, setNotes] = useState('');
     const [photoDataUrl, setPhotoDataUrl] = useState(null);
     const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
+
+    useEffect(() => {
+        if (!log) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [log, onClose]);
 
     if (!log) return null;
 
@@ -101,30 +110,24 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
 
     return (
         <div
-            className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-xl animate-fade-in"
+            className="fixed inset-0 z-[120] flex items-start sm:items-center justify-center bg-slate-950/90 p-3 sm:p-4 backdrop-blur-xl animate-fade-in"
             onClick={onClose}
         >
             <div
-                className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto no-scrollbar rounded-[2rem] border border-white/10 bg-slate-900 p-6 text-white shadow-2xl md:p-8"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="checkup-modal-title"
+                className="relative flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-[2rem] border border-white/10 bg-slate-900 text-white shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
             >
-                <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label="Cerrar formulario de revisión"
-                    className="absolute top-5 right-5 rounded-xl bg-white/5 p-2.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-                >
-                    <X size={20} />
-                </button>
-
-                <form onSubmit={handleSubmit} className="space-y-6 text-left">
-                    <div>
-                        <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-white/10 bg-slate-900 px-6 py-5 md:px-8 text-left">
+                    <div className="min-w-0">
+                        <div className="mb-1.5 inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-emerald-400">
                             <Sprout size={12} />
                             Revisión en Campo
                         </div>
                         <div className="flex flex-wrap items-center gap-2.5">
-                            <h3 className="text-2xl font-black uppercase leading-tight text-white">
+                            <h3 id="checkup-modal-title" className="text-xl sm:text-2xl font-black uppercase leading-tight text-white">
                                 {log.seedName || 'Punto de siembra'}
                             </h3>
                             {log.markerCode && (
@@ -138,6 +141,17 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
                             {log.microsite || 'Sin micrositio'} • Orientación {log.orientation || '-'} • {log.holeCount || 1} golpe(s)
                         </p>
                     </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Cerrar revisión"
+                        className="shrink-0 rounded-xl bg-white/5 p-2.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                    >
+                        <X size={20} />
+                    </button>
+                </div>
+
+                <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 md:p-8 space-y-6 text-left">
 
                     {previousCheckups.length > 0 && hasInheritedValues && (
                         <div className="rounded-2xl border border-teal-500/30 bg-teal-500/10 p-3 text-xs text-teal-200">

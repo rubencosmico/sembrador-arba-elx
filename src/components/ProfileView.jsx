@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
@@ -25,6 +25,17 @@ const ProfileView = ({ db, user, userProfile, storage, onBack, onUpdateProfile, 
     const [currentPassword, setCurrentPassword] = useState('');
     const [modalMessage, setModalMessage] = useState(null);
     const [showPassword, setShowPassword] = useState(false);
+
+    useEffect(() => {
+        if (!showPasswordModal) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                setShowPasswordModal(false);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [showPasswordModal]);
 
     // ... existing functions ...
 
@@ -429,9 +440,28 @@ const ProfileView = ({ db, user, userProfile, storage, onBack, onUpdateProfile, 
 
             {/* Password Modal */}
             {showPasswordModal && (
-                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-                    <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl animate-fade-in">
-                        <h3 className="text-2xl font-bold mb-4">Configurar Contraseña</h3>
+                <div
+                    className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+                    onClick={() => togglePasswordModal(false)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="password-modal-title"
+                        onClick={(e) => e.stopPropagation()}
+                        className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl animate-fade-in relative"
+                    >
+                        <div className="flex items-center justify-between gap-2 mb-4">
+                            <h3 id="password-modal-title" className="text-2xl font-bold">Configurar Contraseña</h3>
+                            <button
+                                type="button"
+                                aria-label="Cerrar"
+                                onClick={() => togglePasswordModal(false)}
+                                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
 
                         {modalMessage && (
                             <div className={`mb-6 p-4 rounded-xl text-sm font-medium animate-fade-in ${modalMessage.type === 'success' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'

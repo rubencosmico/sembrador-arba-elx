@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import MapLayerControl from './MapLayerControl';
 import { ThemeToggleButton } from '../context/ThemeContext';
+import { spreadOverlappingCoordinates } from '../utils/mapLayers';
 
 // Fix for default marker icon
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
@@ -142,7 +143,7 @@ const LandingPage = ({
     return (
         <div className="min-h-screen bg-slate-900 text-white font-sans selection:bg-emerald-500/30">
             {/* Header */}
-            <header className="fixed top-0 w-full z-[1000] bg-slate-900 border-b border-slate-800 px-4 sm:px-6 py-3.5 flex justify-between items-center transition-all">
+            <header className="fixed top-0 w-full z-[1000] bg-slate-900 border-b border-slate-800 px-4 sm:px-6 py-3.5 pt-safe flex justify-between items-center transition-all">
                 <button
                     type="button"
                     onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
@@ -347,22 +348,25 @@ const LandingPage = ({
                             scrollWheelZoom={false}
                         >
                             <MapLayerControl variant="dark" />
-                            {campaigns.filter(c => {
-                                if (mapFilter === 'all') return true;
-                                if (mapFilter === 'active') return c.status === 'active';
-                                if (mapFilter === 'finalized') return c.status !== 'active';
-                                if (mapFilter === 'managed') return user && (c.ownerId === user.uid || c.coordinators?.includes(user.uid));
-                                if (mapFilter === 'participated') return user && c.participants?.includes(user.uid);
-                                return true;
-                            }).map(c => {
-                                let pos = c.coordinates || approxCoords[c.id];
-                                if (!pos || (typeof pos === 'object' && Object.keys(pos).length === 0)) return null;
-
-                                const lat = typeof pos.latitude === 'number' ? pos.latitude : pos.lat;
-                                const lng = typeof pos.longitude === 'number' ? pos.longitude : pos.lng;
-
-                                if (typeof lat !== 'number' || typeof lng !== 'number') return null;
-
+                            {spreadOverlappingCoordinates(
+                                campaigns.filter(c => {
+                                    if (mapFilter === 'all') return true;
+                                    if (mapFilter === 'active') return c.status === 'active';
+                                    if (mapFilter === 'finalized') return c.status !== 'active';
+                                    if (mapFilter === 'managed') return user && (c.ownerId === user.uid || c.coordinators?.includes(user.uid));
+                                    if (mapFilter === 'participated') return user && c.participants?.includes(user.uid);
+                                    return true;
+                                }),
+                                (c) => {
+                                    const pos = c.coordinates || approxCoords[c.id];
+                                    if (!pos || (typeof pos === 'object' && Object.keys(pos).length === 0)) return null;
+                                    const lat = typeof pos.latitude === 'number' ? pos.latitude : pos.lat;
+                                    const lng = typeof pos.longitude === 'number' ? pos.longitude : pos.lng;
+                                    if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+                                    return [lat, lng];
+                                },
+                                { thresholdMeters: 40, radiusMeters: 60 }
+                            ).map(({ item: c, lat, lng }) => {
                                 return (
                                     <Marker
                                         key={c.id}
@@ -456,8 +460,17 @@ const LandingPage = ({
                         const renderCampaignCard = (c) => (
                             <div
                                 key={c.id}
+                                role="button"
+                                tabIndex={0}
                                 onClick={() => onSelectCampaign(c)}
-                                className="group bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 hover:border-emerald-500/50 rounded-3xl p-6 transition-all cursor-pointer transform hover:-translate-y-1"
+                                onKeyDown={(e) => {
+                                    if (e.target !== e.currentTarget) return;
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        onSelectCampaign(c);
+                                    }
+                                }}
+                                className="group bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 hover:border-emerald-500/50 rounded-3xl p-6 transition-all cursor-pointer transform hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                             >
                                 <div className="flex justify-between items-start gap-2 mb-4">
                                     <div className="flex flex-wrap items-center gap-1.5">

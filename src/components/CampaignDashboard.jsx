@@ -33,6 +33,17 @@ const CampaignDashboard = ({
     onSocialAction, groups = []
 }) => {
     const [viewMode, setViewMode] = useState('map'); // 'map' | 'list' | 'monitoring'
+
+    useEffect(() => {
+        const onKeyDown = (e) => {
+            if (e.key !== 'Escape') return;
+            setReviewingLog(null);
+            setSelectedLog(null);
+            setShowCommunityModal(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
     const [selectedLog, setSelectedLog] = useState(null);
     const [reviewingLog, setReviewingLog] = useState(null);
     const [checkups, setCheckups] = useState([]);
@@ -787,10 +798,15 @@ const CampaignDashboard = ({
                         onClick={() => setSelectedLog(null)}
                     >
                         <div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label="Detalle del registro de siembra"
                             className="bg-slate-900 border border-white/10 rounded-[3rem] w-full max-w-4xl max-h-[90vh] overflow-y-auto no-scrollbar shadow-2xl relative"
                             onClick={e => e.stopPropagation()}
                         >
                             <button
+                                type="button"
+                                aria-label="Cerrar"
                                 onClick={() => setSelectedLog(null)}
                                 className="absolute top-6 right-6 p-3 bg-white/5 hover:bg-white/10 rounded-2xl text-white transition-colors z-10"
                             >
@@ -1039,10 +1055,15 @@ const CampaignDashboard = ({
                     onClick={() => setShowCommunityModal(false)}
                 >
                     <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Participantes de la Jornada"
                         className="bg-slate-900 border border-white/10 rounded-[3rem] w-full max-w-2xl max-h-[80vh] overflow-y-auto no-scrollbar shadow-2xl relative p-8 md:p-12"
                         onClick={e => e.stopPropagation()}
                     >
                         <button
+                            type="button"
+                            aria-label="Cerrar"
                             onClick={() => setShowCommunityModal(false)}
                             className="absolute top-6 right-6 p-3 bg-white/5 hover:bg-white/10 rounded-2xl text-white transition-colors z-10"
                         >

@@ -3,7 +3,7 @@ import { MapContainer, Marker, CircleMarker, Popup, useMap } from 'react-leaflet
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import MapLayerControl from './MapLayerControl';
-import { ELX_DEFAULT_CENTER } from '../utils/mapLayers';
+import { ELX_DEFAULT_CENTER, spreadOverlappingCoordinates } from '../utils/mapLayers';
 import { CHECKUP_STATUSES } from '../utils/monitoringUtils';
 
 // Helper component to update map bounds when logs change
@@ -56,9 +56,10 @@ const MapView = ({ logs, onSelect, colorByStatus = false, userLocation = null })
                     />
                 )}
 
-                {logs.map((log) => {
-                    if (!log.location?.lat || !log.location?.lng) return null;
-
+                {spreadOverlappingCoordinates(logs, (l) => l.location, {
+                    thresholdMeters: 0.4,
+                    radiusMeters: 0.6
+                }).map(({ item: log, lat, lng }) => {
                     const popupContent = !onSelect ? (
                         <Popup>
                             <div className="text-emerald-950 text-left">
@@ -86,7 +87,7 @@ const MapView = ({ logs, onSelect, colorByStatus = false, userLocation = null })
                         return (
                             <CircleMarker
                                 key={log.id}
-                                center={[log.location.lat, log.location.lng]}
+                                center={[lat, lng]}
                                 radius={8}
                                 pathOptions={{
                                     color: '#ffffff',
@@ -108,7 +109,7 @@ const MapView = ({ logs, onSelect, colorByStatus = false, userLocation = null })
                     return (
                         <Marker
                             key={log.id}
-                            position={[log.location.lat, log.location.lng]}
+                            position={[lat, lng]}
                             eventHandlers={{
                                 click: () => {
                                     if (onSelect) onSelect(log);

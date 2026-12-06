@@ -105,6 +105,19 @@ const CampaignManager = ({
     const [assignError, setAssignError] = useState('');
     const [showNewLotForm, setShowNewLotForm] = useState(false);
     const [showAdvancedLotFields, setShowAdvancedLotFields] = useState(false);
+
+    useEffect(() => {
+        if (!viewImage && !verifyingCampaignDelete) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                setViewImage(null);
+                setVerifyingCampaignDelete(false);
+                setDeleteConfirmationText('');
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [viewImage, verifyingCampaignDelete]);
     const [showFilters, setShowFilters] = useState(false);
     const [filters, setFilters] = useState({
         seedId: '',
@@ -662,7 +675,7 @@ const CampaignManager = ({
                     </div>
                 </header>
 
-                <div className="p-6 max-w-6xl mx-auto space-y-8 animate-fade-in">
+                <main className="p-6 max-w-6xl mx-auto space-y-8 animate-fade-in">
 
                     {activeTab === 'config' && (
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -670,8 +683,9 @@ const CampaignManager = ({
                                 <div className="bg-white/5 p-8 rounded-[2.5rem] border border-white/10 space-y-8">
                                     <div className="space-y-6">
                                         <div className="space-y-2">
-                                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Nombre de la Jornada</label>
+                                            <label htmlFor="camp-name" className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Nombre de la Jornada</label>
                                             <input
+                                                id="camp-name"
                                                 className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-4 text-sm font-bold focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all"
                                                 value={camp?.name || ''}
                                                 onChange={(e) => handleUpdateCampaign(camp.id, { name: e.target.value })}
@@ -679,8 +693,9 @@ const CampaignManager = ({
                                         </div>
 
                                         <div className="space-y-2">
-                                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Descripción de la Jornada</label>
+                                            <label htmlFor="camp-description" className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Descripción de la Jornada</label>
                                             <textarea
+                                                id="camp-description"
                                                 className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-4 text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none resize-none font-medium h-32"
                                                 placeholder="Describe el objetivo o lugar de la reforestación..."
                                                 value={camp?.description || ''}
@@ -690,8 +705,9 @@ const CampaignManager = ({
 
                                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                             <div className="space-y-2">
-                                                <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Colectivo / Organización</label>
+                                                <label htmlFor="camp-org" className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Colectivo / Organización</label>
                                                 <input
+                                                    id="camp-org"
                                                     className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-4 text-sm font-bold focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all"
                                                     placeholder="ARBA Elx"
                                                     value={camp?.organizationName ?? ''}
@@ -699,8 +715,9 @@ const CampaignManager = ({
                                                 />
                                             </div>
                                             <div className="space-y-2">
-                                                <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Municipio / Región</label>
+                                                <label htmlFor="camp-location" className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Municipio / Región</label>
                                                 <input
+                                                    id="camp-location"
                                                     className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-4 text-sm font-bold focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all"
                                                     placeholder="Elche, España"
                                                     value={camp?.locationName ?? ''}
@@ -708,8 +725,9 @@ const CampaignManager = ({
                                                 />
                                             </div>
                                             <div className="space-y-2">
-                                                <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Ecosistema / Bioma</label>
+                                                <label htmlFor="camp-biome" className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Ecosistema / Bioma</label>
                                                 <select
+                                                    id="camp-biome"
                                                     className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-4 text-sm font-bold focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all"
                                                     value={camp?.biome || ''}
                                                     onChange={(e) => handleUpdateCampaign(camp.id, { biome: e.target.value })}
@@ -722,8 +740,9 @@ const CampaignManager = ({
                                             </div>
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                 <div className="space-y-2">
-                                                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Textura de Suelo (Balance Hídrico)</label>
+                                                    <label htmlFor="camp-soil-texture" className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Textura de Suelo (Balance Hídrico)</label>
                                                     <select
+                                                        id="camp-soil-texture"
                                                         aria-label="Textura de suelo"
                                                         className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-4 text-sm font-bold focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all"
                                                         value={camp?.soilTexture || ''}
@@ -736,8 +755,9 @@ const CampaignManager = ({
                                                     </select>
                                                 </div>
                                                 <div className="space-y-2">
-                                                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Altitud aproximada (m)</label>
+                                                    <label htmlFor="camp-altitude" className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Altitud aproximada (m)</label>
                                                     <input
+                                                        id="camp-altitude"
                                                         type="number"
                                                         min="0"
                                                         max="4000"
@@ -1777,27 +1797,61 @@ const CampaignManager = ({
                             </section>
                         </div>
                     )}
-                </div>
+                </main>
 
                 {viewImage && (
-                    <div className="fixed inset-0 z-[100] bg-slate-950/95 backdrop-blur-xl flex items-center justify-center p-4 animate-fadeIn" onClick={() => setViewImage(null)}>
-                        <button onClick={() => setViewImage(null)} className="absolute top-6 right-6 text-white bg-white/10 p-4 rounded-full backdrop-blur-md hover:bg-white/20 transition-all">
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Vista previa de fotografía"
+                        className="fixed inset-0 z-[100] bg-slate-950/95 backdrop-blur-xl flex items-center justify-center p-4 animate-fadeIn"
+                        onClick={() => setViewImage(null)}
+                    >
+                        <button
+                            type="button"
+                            aria-label="Cerrar"
+                            onClick={() => setViewImage(null)}
+                            className="absolute top-6 right-6 text-white bg-white/10 p-4 rounded-full backdrop-blur-md hover:bg-white/20 transition-all"
+                        >
                             <X size={32} />
                         </button>
-                        <img src={viewImage} className="max-w-full max-h-full object-contain rounded-3xl shadow-2xl border-4 border-white/10" alt="" />
+                        <img src={viewImage} onClick={(e) => e.stopPropagation()} className="max-w-full max-h-full object-contain rounded-3xl shadow-2xl border-4 border-white/10" alt="Evidencia fotográfica" />
                     </div>
                 )}
 
                 {/* Campaign Deletion Confirmation Modal */}
                 {verifyingCampaignDelete && (
-                    <div className="fixed inset-0 z-[100] bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-4">
-                        <div className="bg-slate-900 border border-white/10 rounded-[3rem] w-full max-w-lg p-10 space-y-8 animate-fadeIn text-center">
+                    <div
+                        className="fixed inset-0 z-[100] bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-4"
+                        onClick={() => {
+                            setVerifyingCampaignDelete(false);
+                            setDeleteConfirmationText('');
+                        }}
+                    >
+                        <div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="delete-campaign-modal-title"
+                            onClick={(e) => e.stopPropagation()}
+                            className="bg-slate-900 border border-white/10 rounded-[3rem] w-full max-w-lg p-10 space-y-8 animate-fadeIn text-center relative"
+                        >
+                            <button
+                                type="button"
+                                aria-label="Cerrar"
+                                onClick={() => {
+                                    setVerifyingCampaignDelete(false);
+                                    setDeleteConfirmationText('');
+                                }}
+                                className="absolute top-6 right-6 p-2.5 bg-white/5 hover:bg-white/10 rounded-xl text-white transition-colors"
+                            >
+                                <X size={20} />
+                            </button>
                             <div className="w-20 h-20 bg-red-500/10 text-red-500 rounded-3xl flex items-center justify-center mx-auto border border-red-500/20">
                                 <Trash2 size={40} />
                             </div>
 
                             <div className="space-y-2">
-                                <h3 className="text-3xl font-black uppercase tracking-tight">¿Estás seguro?</h3>
+                                <h3 id="delete-campaign-modal-title" className="text-3xl font-black uppercase tracking-tight">¿Estás seguro?</h3>
                                 <p className="text-slate-400 text-sm font-medium">
                                     Esta acción eliminará permanentemente la jornada <span className="text-white font-bold">"{camp?.name}"</span>, todos sus lotes de semillas y registros de siembra.
                                 </p>
@@ -1864,7 +1918,7 @@ const CampaignManager = ({
                 </div>
             </header>
 
-            <div className="max-w-5xl mx-auto space-y-8">
+            <main className="max-w-5xl mx-auto space-y-8">
                 {/* Create New */}
                 {!isCreatingCampaign ? (
                     <button
@@ -1947,7 +2001,7 @@ const CampaignManager = ({
                     ))}
                 </div>
 
-            </div>
+            </main>
         </div>
     );
 };
