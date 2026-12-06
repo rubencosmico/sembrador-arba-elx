@@ -15,6 +15,8 @@ import {
     computeProtocolFieldStats
 } from '../utils/seedProtocolsCatalog';
 import SeedLabCalculatorsPanel from './SeedLabCalculatorsPanel';
+import { ThemeToggleButton } from '../context/ThemeContext';
+import { useToast } from './ui/ToastProvider';
 
 const INITIAL_FORM_STATE = {
     commonName: '',
@@ -52,6 +54,18 @@ const SeedLabView = ({
     const [verifyingId, setVerifyingId] = useState(null);
     const [submitError, setSubmitError] = useState('');
     const [showCalculators, setShowCalculators] = useState(false);
+    const { toast } = useToast();
+
+    useEffect(() => {
+        if (!selectedProtocol && !showCreateModal) return undefined;
+        const onKeyDown = (event) => {
+            if (event.key !== 'Escape') return;
+            if (showCreateModal) setShowCreateModal(false);
+            else if (selectedProtocol) setSelectedProtocol(null);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [selectedProtocol, showCreateModal]);
 
     useEffect(() => {
         if (!db || !appId) {
@@ -231,7 +245,7 @@ const SeedLabView = ({
             );
         } catch (err) {
             console.error('[SeedLabView] Error verificando protocolo:', err);
-            alert('No se pudo verificar el protocolo.');
+            toast({ type: 'error', message: 'No se pudo verificar el protocolo.' });
         } finally {
             setVerifyingId(null);
         }
@@ -276,7 +290,9 @@ const SeedLabView = ({
                 <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
                         <button
+                            type="button"
                             onClick={onBack}
+                            aria-label="Volver al inicio"
                             className="p-2.5 bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 transition-colors"
                             title="Volver al inicio"
                         >
@@ -294,6 +310,7 @@ const SeedLabView = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
+                        <ThemeToggleButton />
                         <div className="flex items-center gap-2 bg-slate-800/80 border border-slate-700 rounded-2xl px-3.5 py-2 text-xs">
                             <span className="text-emerald-400 font-black">{verifiedCount} verificados</span>
                             <span className="text-slate-600">·</span>
@@ -571,14 +588,23 @@ const SeedLabView = ({
 
             {/* Modal: Modo Taller Paso a Paso */}
             {selectedProtocol && (
-                <div className="fixed inset-0 z-[1100] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-                    <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-2xl w-full p-6 md:p-8 space-y-6 my-8 shadow-2xl">
-                        <div className="flex items-start justify-between gap-4">
+                <div
+                    className="fixed inset-0 z-[1100] bg-slate-950/85 backdrop-blur-md flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto"
+                    onClick={() => setSelectedProtocol(null)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="seedlab-workshop-title"
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-slate-900 border border-slate-700 rounded-3xl max-w-2xl w-full max-h-[90dvh] flex flex-col overflow-hidden my-auto shadow-2xl"
+                    >
+                        <div className="shrink-0 flex items-start justify-between gap-4 p-5 md:p-6 border-b border-slate-800">
                             <div>
                                 <div className="text-[11px] font-black uppercase tracking-widest text-emerald-400 mb-1">
                                     Modo Taller Paso a Paso
                                 </div>
-                                <h2 className="text-2xl font-black text-white">
+                                <h2 id="seedlab-workshop-title" className="text-2xl font-black text-white">
                                     {selectedProtocol.commonName}
                                 </h2>
                                 <p className="text-sm italic text-emerald-300">
@@ -587,13 +613,16 @@ const SeedLabView = ({
                                 </p>
                             </div>
                             <button
+                                type="button"
                                 onClick={() => setSelectedProtocol(null)}
-                                className="p-2 bg-slate-800 hover:bg-slate-700 rounded-full text-slate-300"
+                                className="p-2.5 bg-slate-800 hover:bg-slate-700 rounded-full text-slate-200 shrink-0"
                                 aria-label="Cerrar receta"
                             >
                                 <X size={20} />
                             </button>
                         </div>
+
+                        <div className="overflow-y-auto p-5 md:p-6 space-y-6">
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                             <div className="bg-slate-800/60 border border-slate-700 rounded-2xl p-3 flex items-center gap-2.5">
@@ -723,20 +752,30 @@ const SeedLabView = ({
                                 )}
                             </div>
                         </div>
+                        </div>
                     </div>
                 </div>
             )}
 
             {/* Modal: Aportar Nuevo Protocolo */}
             {showCreateModal && (
-                <div className="fixed inset-0 z-[1100] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-                    <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-2xl w-full p-6 md:p-8 space-y-6 my-8 shadow-2xl">
-                        <div className="flex items-start justify-between gap-4">
+                <div
+                    className="fixed inset-0 z-[1100] bg-slate-950/85 backdrop-blur-md flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto"
+                    onClick={() => setShowCreateModal(false)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="seedlab-create-title"
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-slate-900 border border-slate-700 rounded-3xl max-w-2xl w-full max-h-[90dvh] flex flex-col overflow-hidden my-auto shadow-2xl"
+                    >
+                        <div className="shrink-0 flex items-start justify-between gap-4 p-5 md:p-6 border-b border-slate-800">
                             <div>
                                 <div className="text-[11px] font-black uppercase tracking-widest text-emerald-400 mb-1">
                                     Ciencia Ciudadana Abierta
                                 </div>
-                                <h2 className="text-2xl font-black text-white">
+                                <h2 id="seedlab-create-title" className="text-2xl font-black text-white">
                                     Aportar Nuevo Protocolo
                                 </h2>
                                 <p className="text-xs text-slate-400 mt-1">
@@ -746,13 +785,16 @@ const SeedLabView = ({
                                 </p>
                             </div>
                             <button
+                                type="button"
                                 onClick={() => setShowCreateModal(false)}
-                                className="p-2 bg-slate-800 hover:bg-slate-700 rounded-full text-slate-300"
+                                className="p-2.5 bg-slate-800 hover:bg-slate-700 rounded-full text-slate-200 shrink-0"
                                 aria-label="Cerrar formulario"
                             >
                                 <X size={20} />
                             </button>
                         </div>
+
+                        <div className="overflow-y-auto p-5 md:p-6 space-y-4">
 
                         {submitError && (
                             <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-semibold">
@@ -952,6 +994,7 @@ const SeedLabView = ({
                                 </button>
                             </div>
                         </form>
+                        </div>
                     </div>
                 </div>
             )}

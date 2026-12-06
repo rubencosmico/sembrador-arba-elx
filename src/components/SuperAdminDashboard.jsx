@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { collection, query, where, onSnapshot, doc, getDoc, getDocs, updateDoc, writeBatch, arrayUnion } from 'firebase/firestore';
+import { useToast } from './ui/ToastProvider';
 
 const sendPushNotification = async (toToken, title, body) => {
     if (!toToken) return;
@@ -10,6 +11,7 @@ const SuperAdminDashboard = ({ db, appId, onBack }) => {
     const [requests, setRequests] = useState([]);
     const [loading, setLoading] = useState(true);
     const [actioning, setActioning] = useState(false);
+    const { toast } = useToast();
 
     useEffect(() => {
         const q = query(collection(db, 'claimRequests'), where('status', '==', 'pending'));
@@ -192,10 +194,10 @@ const SuperAdminDashboard = ({ db, appId, onBack }) => {
                                     });
                                 }
                                 await batch.commit();
-                                alert('Sincronización completada con éxito.');
+                                toast({ type: 'success', message: 'Sincronización completada con éxito.' });
                             } catch (err) {
                                 console.error(err);
-                                alert('Error durante la sincronización.');
+                                toast({ type: 'error', message: 'Error durante la sincronización.' });
                             } finally {
                                 setActioning(false);
                             }

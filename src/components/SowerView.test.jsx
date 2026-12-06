@@ -180,6 +180,7 @@ describe('SowerView Integration', () => {
         fireEvent.click(screen.getByText('Encina'));
         fireEvent.click(screen.getByText('+'));
         fireEvent.click(screen.getByRole('button', { name: 'Sur con techo' }));
+        fireEvent.click(screen.getByRole('button', { name: /Opciones avanzadas/i }));
         fireEvent.click(screen.getByRole('button', { name: 'Autogenerar' }));
         fireEvent.click(screen.getByRole('button', { name: 'Naranja' }));
         fireEvent.click(screen.getByRole('button', { name: /Técnico \/ Formado/i }));

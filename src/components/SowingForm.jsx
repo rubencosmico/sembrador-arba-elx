@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
     Camera, MapPin, Check, Shield, X, Save, Pencil, Trash2, Crosshair,
-    Tag, Zap, AlertTriangle, Compass, Layers, UserCheck, Sparkles, Lock, Radio
+    Tag, Zap, AlertTriangle, Compass, Layers, UserCheck, Sparkles, Lock, Radio, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { compressImage } from '../utils/imageUtils';
 import PrecisionMapPicker from './PrecisionMapPicker';
@@ -24,6 +24,7 @@ import {
     MARKER_TYPE_OPTIONS
 } from '../utils/gnssRtkUtils';
 import { normalizeNfcTagId, scanNfcTagOnce } from '../utils/webNfcUtils';
+import { useToast } from './ui/ToastProvider';
 
 const SowingForm = ({
     initialData,
@@ -81,6 +82,11 @@ const SowingForm = ({
     const [isManuallyPinned, setIsManuallyPinned] = useState(false);
     const [isMapOpen, setIsMapOpen] = useState(Boolean(initialData?.location?.lat));
     const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
+    const [validationError, setValidationError] = useState('');
+    const [showAdvancedFields, setShowAdvancedFields] = useState(
+        Boolean(initialData?.markerCode || initialData?.nfcTagId || stickyDefaults?.autoGenerateMarker)
+    );
+    const { toast } = useToast();
 
     const watchIdRef = useRef(null);
     const averagingRef = useRef({ watchId: null, timerId: null, samples: [] });
@@ -104,7 +110,7 @@ const SowingForm = ({
                 setFormData((prev) => ({ ...prev, photo: compressed, photoDeleted: false }));
             } catch (err) {
                 console.error("Error compressing photo", err);
-                alert("Error al procesar la foto.");
+                toast({ type: 'error', message: 'Error al procesar la foto.' });
             } finally {
                 setIsProcessingPhoto(false);
             }
@@ -345,14 +351,19 @@ const SowingForm = ({
 
     const handleSubmit = async () => {
         if (!formData.seedId) {
-            alert("⚠️ ¡Falta elegir la semilla!");
+            const msg = 'Falta elegir la semilla antes de guardar el golpe.';
+            setValidationError(msg);
+            toast({ type: 'warning', message: msg });
             return;
         }
 
         if (requireRtkFix && !gnssQuality.isRtkFix) {
-            alert("⚠️ Bloqueo RTK activo: espera señal RTK FIX (≤ 5 cm) o desactiva el bloqueo.");
+            const msg = 'Bloqueo RTK activo: espera señal RTK FIX (≤ 5 cm) o desactiva el bloqueo.';
+            setValidationError(msg);
+            toast({ type: 'warning', message: msg });
             return;
         }
+        setValidationError('');
 
         stopGpsWatch();
         stopGpsAveraging(false);
@@ -419,18 +430,18 @@ const SowingForm = ({
             )}
 
             <section className="mt-4">
-                <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] block mb-3 px-1">1. ¿Qué estás sembrando?</label>
+                <label className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] block mb-3 px-1">1. ¿Qué estás sembrando?</label>
                 <div className="grid gap-3">
                     {seeds.map((seed) => (
                         <button
                             key={seed.id}
                             type="button"
                             onClick={() => handleSelectSeed(seed)}
-                            className={`btn-premium group flex items-center p-4 rounded-3xl border-2 transition-all relative overflow-hidden ${formData.seedId === seed.id ? 'bg-emerald-600 border-emerald-600 text-white shadow-emerald-200' : 'bg-white border-emerald-100/50 text-emerald-950'}`}
+                            className={`btn-premium group flex items-center p-4 rounded-3xl border-2 transition-all relative overflow-hidden ${formData.seedId === seed.id ? 'bg-emerald-600 border-emerald-600 text-white shadow-emerald-200' : 'bg-white border-emerald-200 text-emerald-950'}`}
                         >
                             <div className="flex-1 text-left pl-4 relative z-10">
                                 <div className="font-extrabold text-lg leading-tight uppercase tracking-tight">{seed.species}</div>
-                                <div className={`text-[10px] font-bold uppercase tracking-widest mt-0.5 ${formData.seedId === seed.id ? 'text-emerald-200' : 'text-emerald-800/30'}`}>{seed.provider}</div>
+                                <div className={`text-xs font-bold uppercase tracking-wider mt-0.5 ${formData.seedId === seed.id ? 'text-emerald-100' : 'text-emerald-800'}`}>{seed.provider}</div>
                             </div>
                             {formData.seedId === seed.id && <div className="bg-white/20 p-1 rounded-full"><Check size={16} /></div>}
                         </button>
@@ -459,150 +470,216 @@ const SowingForm = ({
 
             <section className="glass-card p-4 md:p-6 rounded-3xl shadow-sm border border-emerald-100/30 space-y-6">
                 {/* Hole Count */}
-                <div className="bg-amber-50 p-3 md:p-4 rounded-2xl border border-amber-100">
-                    <label className="text-[10px] font-bold text-amber-800/60 uppercase tracking-[0.2em] block mb-2">Cantidad de Golpes</label>
+                <div className="bg-amber-50 p-3 md:p-4 rounded-2xl border border-amber-200">
+                    <label htmlFor="sowing-hole-count" className="text-xs font-bold text-amber-900 uppercase tracking-[0.14em] block mb-2">Cantidad de Golpes</label>
                     <div className="flex items-center gap-2 md:gap-4">
-                        <button type="button" onClick={() => setFormData((p) => ({ ...p, holeCount: Math.max(1, p.holeCount - 1) }))} className="w-10 h-10 md:w-12 md:h-12 bg-white rounded-xl shadow text-amber-600 font-bold text-xl">-</button>
+                        <button type="button" aria-label="Restar golpe" onClick={() => setFormData((p) => ({ ...p, holeCount: Math.max(1, p.holeCount - 1) }))} className="w-11 h-11 md:w-12 md:h-12 bg-white rounded-xl shadow text-amber-800 font-bold text-xl border border-amber-200">-</button>
                         <input
+                            id="sowing-hole-count"
+                            aria-label="Cantidad de golpes"
                             type="number"
                             className="flex-1 text-center text-3xl font-black bg-transparent outline-none text-emerald-950 min-w-0"
                             value={formData.holeCount}
                             onChange={(e) => setFormData((p) => ({ ...p, holeCount: parseInt(e.target.value, 10) || 1 }))}
                         />
-                        <button type="button" onClick={() => setFormData((p) => ({ ...p, holeCount: p.holeCount + 1 }))} className="w-10 h-10 md:w-12 md:h-12 bg-white rounded-xl shadow text-amber-600 font-bold text-xl">+</button>
+                        <button type="button" aria-label="Sumar golpe" onClick={() => setFormData((p) => ({ ...p, holeCount: p.holeCount + 1 }))} className="w-11 h-11 md:w-12 md:h-12 bg-white rounded-xl shadow text-amber-800 font-bold text-xl border border-amber-200">+</button>
                     </div>
                 </div>
 
-                {/* Marcaje Físico */}
-                <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-100 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="text-[10px] font-bold text-emerald-800/60 uppercase tracking-[0.18em] flex items-center gap-1.5">
-                            <Tag size={12} className="text-emerald-600" />
-                            <span>Marcaje Físico (Opcional · AA-MM-T-NNN)</span>
-                        </label>
-                        <div className="flex items-center gap-1">
-                            {[
-                                { id: 'P', label: 'P (Priming)' },
-                                { id: 'C', label: 'C (Control)' }
-                            ].map((opt) => (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() => setMarkerTreatmentCode(opt.id)}
-                                    className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase transition-all ${markerTreatmentCode === opt.id ? 'bg-emerald-700 text-white shadow-sm' : 'bg-white text-emerald-900/50 border border-emerald-100'}`}
-                                >
-                                    {opt.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="flex gap-2">
-                        <div className="relative flex-1">
-                            <input
-                                type="text"
-                                maxLength={40}
-                                value={formData.markerCode}
-                                onChange={(e) => setFormData((p) => ({ ...p, markerCode: e.target.value.toUpperCase() }))}
-                                placeholder="Ej. 26-12-P-001"
-                                aria-label="Código físico de marcador"
-                                className="w-full pl-3.5 pr-8 py-2.5 rounded-xl border-2 border-emerald-200 bg-white font-mono text-sm font-bold uppercase text-emerald-950 focus:border-emerald-500 outline-none"
-                            />
-                            {formData.markerCode && (
-                                <button
-                                    type="button"
-                                    aria-label="Limpiar código físico"
-                                    onClick={() => setFormData((p) => ({ ...p, markerCode: '' }))}
-                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-emerald-400 hover:text-emerald-700"
-                                >
-                                    <X size={15} />
-                                </button>
+                {/* Opciones avanzadas: Marcaje Físico, NFC y Perfil del Sembrador */}
+                <div className="rounded-2xl bg-emerald-50/60 border border-emerald-100 overflow-hidden">
+                    <button
+                        type="button"
+                        aria-expanded={showAdvancedFields}
+                        onClick={() => setShowAdvancedFields((prev) => !prev)}
+                        className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-emerald-50 transition-colors"
+                    >
+                        <div className="min-w-0">
+                            <span className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] flex items-center gap-1.5">
+                                <Tag size={14} className="text-emerald-700 shrink-0" />
+                                <span>Opciones avanzadas (Marcaje físico, NFC y perfil)</span>
+                            </span>
+                            {!showAdvancedFields && (
+                                <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                                    <span className="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-[11px] font-bold text-emerald-900">
+                                        {formData.markerCode ? `Código: ${formData.markerCode}` : 'Sin marcador'}
+                                    </span>
+                                    {formData.markerColor && (
+                                        <span className="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-[11px] font-bold text-emerald-900">
+                                            Color: {formData.markerColor}
+                                        </span>
+                                    )}
+                                    {formData.nfcTagId && (
+                                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-mono font-bold text-indigo-800">
+                                            NFC: {formData.nfcTagId}
+                                        </span>
+                                    )}
+                                    {formData.sowerExperience && (
+                                        <span className="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-[11px] font-bold text-emerald-900">
+                                            Perfil: {formData.sowerExperience}
+                                        </span>
+                                    )}
+                                </div>
                             )}
                         </div>
-                        <button
-                            type="button"
-                            onClick={handleAutoGenerateMarker}
-                            className="px-3.5 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-black uppercase flex items-center gap-1.5 hover:bg-emerald-800 transition-colors shrink-0"
-                        >
-                            <Sparkles size={14} />
-                            <span>Autogenerar</span>
-                        </button>
-                    </div>
+                        {showAdvancedFields ? <ChevronUp size={18} className="text-emerald-800 shrink-0" /> : <ChevronDown size={18} className="text-emerald-800 shrink-0" />}
+                    </button>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        {MARKER_COLORS.map((color) => {
-                            const active = formData.markerColor === color.id;
-                            return (
+                    {showAdvancedFields && (
+                        <div className="px-4 pb-4 pt-1 space-y-4 border-t border-emerald-100">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                                <label className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] flex items-center gap-1.5">
+                                    <Tag size={12} className="text-emerald-700" />
+                                    <span>Marcaje Físico (Opcional · AA-MM-T-NNN)</span>
+                                </label>
+                                <div className="flex items-center gap-1">
+                                    {[
+                                        { id: 'P', label: 'P (Priming)' },
+                                        { id: 'C', label: 'C (Control)' }
+                                    ].map((opt) => (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => setMarkerTreatmentCode(opt.id)}
+                                            className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase transition-all ${markerTreatmentCode === opt.id ? 'bg-emerald-700 text-white shadow-sm' : 'bg-white text-emerald-900/60 border border-emerald-100'}`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="flex gap-2">
+                                <div className="relative flex-1">
+                                    <input
+                                        type="text"
+                                        maxLength={40}
+                                        value={formData.markerCode}
+                                        onChange={(e) => setFormData((p) => ({ ...p, markerCode: e.target.value.toUpperCase() }))}
+                                        placeholder="Ej. 26-12-P-001"
+                                        aria-label="Código físico de marcador"
+                                        className="w-full pl-3.5 pr-8 py-2.5 rounded-xl border-2 border-emerald-200 bg-white font-mono text-sm font-bold uppercase text-emerald-950 focus:border-emerald-500 outline-none"
+                                    />
+                                    {formData.markerCode && (
+                                        <button
+                                            type="button"
+                                            aria-label="Limpiar código físico"
+                                            onClick={() => setFormData((p) => ({ ...p, markerCode: '' }))}
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-emerald-400 hover:text-emerald-700"
+                                        >
+                                            <X size={15} />
+                                        </button>
+                                    )}
+                                </div>
                                 <button
-                                    key={color.id}
                                     type="button"
-                                    onClick={() => setFormData((p) => ({ ...p, markerColor: active ? '' : color.id }))}
-                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all ${active ? 'bg-emerald-950 text-white border-emerald-950 shadow-sm' : 'bg-white text-emerald-900/70 border-emerald-100 hover:border-emerald-300'}`}
+                                    onClick={handleAutoGenerateMarker}
+                                    className="px-3.5 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-black uppercase flex items-center gap-1.5 hover:bg-emerald-800 transition-colors shrink-0"
                                 >
-                                    <span className={`w-2.5 h-2.5 rounded-full ${color.dotClass}`}></span>
-                                    <span>{color.label}</span>
+                                    <Sparkles size={14} />
+                                    <span>Autogenerar</span>
                                 </button>
-                            );
-                        })}
-                    </div>
+                            </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <select
-                            aria-label="Tipo de marcador físico"
-                            value={formData.markerType}
-                            onChange={(e) => setFormData((p) => ({ ...p, markerType: e.target.value }))}
-                            className="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-bold text-emerald-950 outline-none focus:border-emerald-500"
-                        >
-                            <option value="">Tipo de marcador (Opcional)</option>
-                            {MARKER_TYPE_OPTIONS.map((opt) => (
-                                <option key={opt.id} value={opt.id}>{opt.label}</option>
-                            ))}
-                        </select>
-                        <select
-                            aria-label="Posición del marcador físico"
-                            value={formData.markerPlacement}
-                            onChange={(e) => setFormData((p) => ({ ...p, markerPlacement: e.target.value }))}
-                            className="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-bold text-emerald-950 outline-none focus:border-emerald-500"
-                        >
-                            <option value="">Posición respecto al hoyo (Opcional)</option>
-                            {MARKER_PLACEMENT_OPTIONS.map((opt) => (
-                                <option key={opt.id} value={opt.id}>{opt.label}</option>
-                            ))}
-                        </select>
-                    </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {MARKER_COLORS.map((color) => {
+                                    const active = formData.markerColor === color.id;
+                                    return (
+                                        <button
+                                            key={color.id}
+                                            type="button"
+                                            onClick={() => setFormData((p) => ({ ...p, markerColor: active ? '' : color.id }))}
+                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all ${active ? 'bg-emerald-950 text-white border-emerald-950 shadow-sm' : 'bg-white text-emerald-900/70 border-emerald-100 hover:border-emerald-300'}`}
+                                        >
+                                            <span className={`w-2.5 h-2.5 rounded-full ${color.dotClass}`}></span>
+                                            <span>{color.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
 
-                    <div className="flex gap-2">
-                        <input
-                            type="text"
-                            maxLength={80}
-                            aria-label="ID de etiqueta NFC"
-                            value={formData.nfcTagId}
-                            onChange={(e) => setFormData((p) => ({ ...p, nfcTagId: e.target.value.toUpperCase() }))}
-                            placeholder="UID NFC (NTAG213, ej. 04:A1:B2:C3)"
-                            className="flex-1 px-3 py-2 rounded-xl border border-emerald-200 bg-white font-mono text-xs font-bold uppercase text-emerald-950 outline-none focus:border-emerald-500"
-                        />
-                        <button
-                            type="button"
-                            onClick={handleScanNfc}
-                            className={`px-3 py-2 rounded-xl text-xs font-black uppercase flex items-center gap-1.5 transition-colors shrink-0 ${nfcState.scanning ? 'bg-amber-500 text-slate-950' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}
-                        >
-                            <Radio size={14} className={nfcState.scanning ? 'animate-pulse' : ''} />
-                            <span>{nfcState.scanning ? 'Leyendo NFC...' : 'Escanear NFC'}</span>
-                        </button>
-                    </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <select
+                                    aria-label="Tipo de marcador físico"
+                                    value={formData.markerType}
+                                    onChange={(e) => setFormData((p) => ({ ...p, markerType: e.target.value }))}
+                                    className="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-bold text-emerald-950 outline-none focus:border-emerald-500"
+                                >
+                                    <option value="">Tipo de marcador (Opcional)</option>
+                                    {MARKER_TYPE_OPTIONS.map((opt) => (
+                                        <option key={opt.id} value={opt.id}>{opt.label}</option>
+                                    ))}
+                                </select>
+                                <select
+                                    aria-label="Posición del marcador físico"
+                                    value={formData.markerPlacement}
+                                    onChange={(e) => setFormData((p) => ({ ...p, markerPlacement: e.target.value }))}
+                                    className="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-bold text-emerald-950 outline-none focus:border-emerald-500"
+                                >
+                                    <option value="">Posición respecto al hoyo (Opcional)</option>
+                                    {MARKER_PLACEMENT_OPTIONS.map((opt) => (
+                                        <option key={opt.id} value={opt.id}>{opt.label}</option>
+                                    ))}
+                                </select>
+                            </div>
 
-                    {(nfcState.message || nfcState.error) && (
-                        <p className={`text-[11px] font-bold ${nfcState.error ? 'text-rose-700' : 'text-indigo-700'}`}>
-                            {nfcState.error || nfcState.message}
-                        </p>
+                            <div className="flex gap-2">
+                                <input
+                                    type="text"
+                                    maxLength={80}
+                                    aria-label="ID de etiqueta NFC"
+                                    value={formData.nfcTagId}
+                                    onChange={(e) => setFormData((p) => ({ ...p, nfcTagId: e.target.value.toUpperCase() }))}
+                                    placeholder="UID NFC (NTAG213, ej. 04:A1:B2:C3)"
+                                    className="flex-1 px-3 py-2 rounded-xl border border-emerald-200 bg-white font-mono text-xs font-bold uppercase text-emerald-950 outline-none focus:border-emerald-500"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={handleScanNfc}
+                                    className={`px-3 py-2 rounded-xl text-xs font-black uppercase flex items-center gap-1.5 transition-colors shrink-0 ${nfcState.scanning ? 'bg-amber-500 text-slate-950' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}
+                                >
+                                    <Radio size={14} className={nfcState.scanning ? 'animate-pulse' : ''} />
+                                    <span>{nfcState.scanning ? 'Leyendo NFC...' : 'Escanear NFC'}</span>
+                                </button>
+                            </div>
+
+                            {(nfcState.message || nfcState.error) && (
+                                <p className={`text-[11px] font-bold ${nfcState.error ? 'text-rose-700' : 'text-indigo-700'}`}>
+                                    {nfcState.error || nfcState.message}
+                                </p>
+                            )}
+
+                            <p className="text-xs font-medium text-emerald-900">
+                                Rotular en cara Norte del cono/etiqueta · mantener posición fija respecto al golpe.
+                            </p>
+
+                            <div>
+                                <label className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] flex items-center gap-1.5 mb-2.5">
+                                    <UserCheck size={12} className="text-emerald-700" />
+                                    <span>Perfil del Sembrador (Opcional)</span>
+                                </label>
+                                <div className="grid grid-cols-2 gap-2">
+                                    {SOWER_EXPERIENCE_OPTIONS.map((opt) => {
+                                        const active = formData.sowerExperience === opt.id;
+                                        return (
+                                            <button
+                                                key={opt.id}
+                                                type="button"
+                                                onClick={() => setFormData((p) => ({ ...p, sowerExperience: active ? '' : opt.id }))}
+                                                className={`p-3 rounded-2xl border-2 text-left transition-all ${active ? 'bg-emerald-50 border-emerald-500 text-emerald-950' : 'bg-white border-emerald-100 text-emerald-900/80 hover:border-emerald-200'}`}
+                                            >
+                                                <span className="block text-xs font-black uppercase">{opt.label}</span>
+                                                <span className="block text-[11px] opacity-80 mt-0.5">{opt.description}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </div>
                     )}
 
-                    <p className="text-[11px] font-medium text-emerald-800/70">
-                        Rotular en cara Norte del cono/etiqueta · mantener posición fija respecto al golpe.
-                    </p>
-
                     {showSubzoneWarning && (
-                        <div className="p-2.5 rounded-xl bg-amber-100/90 border border-amber-300 text-amber-950 text-[11px] font-semibold flex items-start gap-2">
+                        <div className="mx-4 mb-4 p-2.5 rounded-xl bg-amber-100/90 border border-amber-300 text-amber-950 text-xs font-semibold flex items-start gap-2">
                             <AlertTriangle size={15} className="text-amber-700 shrink-0 mt-0.5" />
                             <span>
                                 Modo Subzona compartido: mantén todos los golpes asociados a <strong>{normalizeMarkerCode(formData.markerCode)}</strong> dentro de un radio ≤ 1 m² del marcador físico.
@@ -613,14 +690,14 @@ const SowingForm = ({
 
                 {/* Micrositio */}
                 <div>
-                    <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] block mb-4">Micrositio</label>
+                    <label className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] block mb-3">Micrositio</label>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-1.5 bg-emerald-900/5 rounded-2xl">
                         {MICROSITE_OPTIONS.map((m) => (
                             <button
                                 key={m}
                                 type="button"
                                 onClick={() => setFormData((p) => ({ ...p, microsite: m }))}
-                                className={`py-3 px-2 text-[10px] font-black uppercase rounded-xl transition-all ${formData.microsite === m ? 'bg-white text-emerald-900 shadow-sm' : 'text-emerald-900/40'}`}
+                                className={`py-3 px-2 text-xs font-black uppercase rounded-xl transition-all ${formData.microsite === m ? 'bg-white text-emerald-950 shadow-sm border border-emerald-200' : 'text-emerald-900 hover:bg-white/60'}`}
                             >
                                 {m}
                             </button>
@@ -630,14 +707,14 @@ const SowingForm = ({
 
                 {/* Orientación */}
                 <div>
-                    <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] block mb-4">Orientación</label>
+                    <label className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] block mb-3">Orientación</label>
                     <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 p-1.5 bg-emerald-900/5 rounded-2xl">
                         {ORIENTATION_OPTIONS.map((o) => (
                             <button
                                 key={o}
                                 type="button"
                                 onClick={() => setFormData((p) => ({ ...p, orientation: o }))}
-                                className={`py-3 px-2 text-[10px] font-black uppercase rounded-xl transition-all ${formData.orientation === o ? 'bg-white text-emerald-900 shadow-sm' : 'text-emerald-900/40'}`}
+                                className={`py-3 px-2 text-xs font-black uppercase rounded-xl transition-all ${formData.orientation === o ? 'bg-white text-emerald-950 shadow-sm border border-emerald-200' : 'text-emerald-900 hover:bg-white/60'}`}
                             >
                                 {o}
                             </button>
@@ -647,14 +724,14 @@ const SowingForm = ({
 
                 {/* Cantidad Semillas */}
                 <div>
-                    <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] block mb-4">Semillas por Hoyo</label>
+                    <label className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] block mb-3">Semillas por Hoyo</label>
                     <div className="flex p-1.5 bg-emerald-900/5 rounded-2xl">
                         {['1', '2', '3', '4', '5'].map((q) => (
                             <button
                                 key={q}
                                 type="button"
                                 onClick={() => setFormData((p) => ({ ...p, quantity: q }))}
-                                className={`flex-1 py-3 text-[10px] font-black uppercase rounded-xl transition-all ${formData.quantity === q ? 'bg-white text-emerald-900 shadow-sm' : 'text-emerald-900/40'}`}
+                                className={`flex-1 py-3 text-xs font-black uppercase rounded-xl transition-all ${formData.quantity === q ? 'bg-white text-emerald-950 shadow-sm border border-emerald-200' : 'text-emerald-900 hover:bg-white/60'}`}
                             >
                                 {q}
                             </button>
@@ -668,7 +745,7 @@ const SowingForm = ({
                         <button
                             type="button"
                             onClick={() => setFormData((p) => ({ ...p, withSubstrate: !p.withSubstrate }))}
-                            className={`flex-1 py-4 px-4 rounded-2xl border-2 transition-all flex items-center justify-between ${formData.withSubstrate ? 'bg-emerald-50 border-emerald-500 text-emerald-700' : 'bg-white border-emerald-100 text-emerald-900/40'}`}
+                            className={`flex-1 py-4 px-4 rounded-2xl border-2 transition-all flex items-center justify-between ${formData.withSubstrate ? 'bg-emerald-50 border-emerald-600 text-emerald-900' : 'bg-white border-emerald-200 text-emerald-900'}`}
                         >
                             <span className="text-xs font-black uppercase">Sustrato</span>
                             {formData.withSubstrate && <Check size={18} />}
@@ -676,10 +753,10 @@ const SowingForm = ({
                         <button
                             type="button"
                             onClick={() => setFormData((p) => ({ ...p, withProtector: !p.withProtector }))}
-                            className={`flex-1 py-4 px-4 rounded-2xl border-2 transition-all flex items-center justify-between ${formData.withProtector ? 'bg-amber-50 border-amber-500 text-amber-700' : 'bg-white border-emerald-100 text-emerald-900/40'}`}
+                            className={`flex-1 py-4 px-4 rounded-2xl border-2 transition-all flex items-center justify-between ${formData.withProtector ? 'bg-amber-50 border-amber-600 text-amber-900' : 'bg-white border-emerald-200 text-emerald-900'}`}
                         >
                             <span className="text-xs font-black uppercase">Protector</span>
-                            <Shield size={18} className={formData.withProtector ? '' : 'opacity-30'} />
+                            <Shield size={18} className={formData.withProtector ? '' : 'opacity-60'} />
                         </button>
                     </div>
 
@@ -691,38 +768,15 @@ const SowingForm = ({
                     )}
                 </div>
 
-                {/* Perfil de sembrador */}
-                <div>
-                    <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] flex items-center gap-1.5 mb-3">
-                        <UserCheck size={12} className="text-emerald-600" />
-                        <span>Perfil del Sembrador (Opcional)</span>
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                        {SOWER_EXPERIENCE_OPTIONS.map((opt) => {
-                            const active = formData.sowerExperience === opt.id;
-                            return (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() => setFormData((p) => ({ ...p, sowerExperience: active ? '' : opt.id }))}
-                                    className={`p-3 rounded-2xl border-2 text-left transition-all ${active ? 'bg-emerald-50 border-emerald-500 text-emerald-950' : 'bg-white border-emerald-100 text-emerald-900/60 hover:border-emerald-200'}`}
-                                >
-                                    <span className="block text-xs font-black uppercase">{opt.label}</span>
-                                    <span className="block text-[10px] opacity-75 mt-0.5">{opt.description}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-
                 {/* Notas */}
                 <div>
-                    <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] block mb-3">Notas (Opcional)</label>
+                    <label htmlFor="sowing-notes" className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] block mb-2">Notas (Opcional)</label>
                     <textarea
+                        id="sowing-notes"
                         value={formData.notes}
                         onChange={(e) => setFormData((p) => ({ ...p, notes: e.target.value }))}
                         placeholder="Observaciones, estado del terreno, etc."
-                        className="w-full p-4 rounded-2xl border-2 border-emerald-100 focus:border-emerald-500 outline-none text-sm resize-none"
+                        className="w-full p-4 rounded-2xl border-2 border-emerald-200 focus:border-emerald-500 outline-none text-sm text-emerald-950 resize-none"
                         rows={2}
                     />
                 </div>
@@ -828,26 +882,26 @@ const SowingForm = ({
 
                 {/* Photo */}
                 <div className="pt-2">
-                    <label className="text-[10px] font-bold text-emerald-800/40 uppercase tracking-[0.2em] block mb-3 px-1">Foto (Opcional)</label>
+                    <label className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] block mb-3 px-1">Foto (Opcional)</label>
                     {!formData.photo && (!initialData?.photoUrl || formData.photoDeleted) ? (
-                        <label className="w-full flex items-center justify-center p-6 border-2 border-dashed border-emerald-100 rounded-2xl cursor-pointer hover:bg-emerald-50 transition-colors">
-                            <Camera size={24} className="text-emerald-300" />
+                        <label className="w-full flex items-center justify-center p-6 border-2 border-dashed border-emerald-200 rounded-2xl cursor-pointer hover:bg-emerald-50 transition-colors">
+                            <Camera size={24} className="text-emerald-700" />
                             <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoChange} />
                         </label>
                     ) : (
                         <div className="relative h-40 rounded-xl overflow-hidden bg-black/5">
                             <img src={formData.photo || (formData.photoDeleted ? null : initialData?.photoUrl)} className="w-full h-full object-contain" alt="Evidencia" />
                             <div className="absolute top-2 right-2 flex gap-2">
-                                <label className="bg-black/50 text-white p-2 rounded-full backdrop-blur-md cursor-pointer">
+                                <label aria-label="Cambiar foto" className="bg-black/60 text-white p-2 rounded-full backdrop-blur-md cursor-pointer">
                                     <Pencil size={14} />
                                     <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoChange} />
                                 </label>
-                                <button type="button" onClick={() => setFormData((p) => ({ ...p, photo: null, photoDeleted: true }))} className="bg-red-500 text-white p-2 rounded-full shadow-lg">
+                                <button type="button" aria-label="Quitar foto" onClick={() => setFormData((p) => ({ ...p, photo: null, photoDeleted: true }))} className="bg-red-600 text-white p-2 rounded-full shadow-lg">
                                     <X size={14} />
                                 </button>
                             </div>
                             {initialData?.photoUrl && !formData.photo && !formData.photoDeleted && (
-                                <div className="absolute bottom-2 left-2 bg-black/50 text-white text-[10px] px-2 py-1 rounded backdrop-blur-md">
+                                <div className="absolute bottom-2 left-2 bg-black/60 text-white text-xs px-2 py-1 rounded backdrop-blur-md">
                                     Foto actual
                                 </div>
                             )}
@@ -855,20 +909,35 @@ const SowingForm = ({
                     )}
                 </div>
 
+                {validationError && (
+                    <div role="alert" className="p-3.5 rounded-2xl bg-amber-100 border border-amber-400 text-amber-950 text-xs font-bold flex items-center gap-2.5">
+                        <AlertTriangle size={16} className="text-amber-800 shrink-0" />
+                        <span>{validationError}</span>
+                    </div>
+                )}
+
                 {/* Botones de Acción */}
-                <button
-                    type="button"
-                    onClick={handleSubmit}
-                    disabled={isSaving || isProcessingPhoto}
-                    className={`btn-premium w-full text-white py-4 rounded-2xl font-bold flex items-center justify-center gap-2 mt-2 ${isSaving || isProcessingPhoto ? 'bg-gray-400' : 'bg-emerald-700 hover:bg-emerald-800'}`}
-                >
-                    <Save size={18} />
-                    <span>
-                        {isSaving ? 'Guardando...' :
-                            isProcessingPhoto ? 'Procesando Foto...' :
-                                initialData ? 'Actualizar Registro' : 'Registrar Siembra'}
-                    </span>
-                </button>
+                <div className="sticky bottom-24 z-30 bg-white/95 backdrop-blur-md p-3 rounded-3xl border border-emerald-200 shadow-lg space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-emerald-900 px-1">
+                        <span className="truncate">{selectedSeed?.species || 'Sin especie seleccionada'}</span>
+                        <span className="font-mono text-[11px]">
+                            {currentLocation?.lat ? `GPS ±${Math.round(currentLocation.acc || 0)} m` : 'Sin GPS'}
+                        </span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={handleSubmit}
+                        disabled={isSaving || isProcessingPhoto}
+                        className={`btn-premium w-full text-white py-4 rounded-2xl font-bold flex items-center justify-center gap-2 ${isSaving || isProcessingPhoto ? 'bg-gray-400' : 'bg-emerald-700 hover:bg-emerald-800'}`}
+                    >
+                        <Save size={18} />
+                        <span>
+                            {isSaving ? 'Guardando...' :
+                                isProcessingPhoto ? 'Procesando Foto...' :
+                                    initialData ? 'Actualizar Registro' : 'Registrar Siembra'}
+                        </span>
+                    </button>
+                </div>
 
                 {initialData && onDelete && (
                     <button
@@ -886,7 +955,7 @@ const SowingForm = ({
                     type="button"
                     onClick={onCancel}
                     disabled={isSaving}
-                    className="w-full bg-transparent text-emerald-800/50 py-3 font-bold text-sm hover:text-emerald-800"
+                    className="w-full bg-transparent text-emerald-900 py-3 font-bold text-sm hover:text-emerald-950 underline"
                 >
                     Cancelar
                 </button>

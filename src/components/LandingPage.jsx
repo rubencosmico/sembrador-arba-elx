@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, where, onSnapshot, getDocs, limit, or, orderBy } from 'firebase/firestore';
 import { MapContainer, Marker, Popup } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import MapLayerControl from './MapLayerControl';
+import { ThemeToggleButton } from '../context/ThemeContext';
+import { spreadOverlappingCoordinates } from '../utils/mapLayers';
 
 // Fix for default marker icon
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
@@ -112,6 +114,26 @@ const LandingPage = ({
         return () => unsubs.forEach(u => u());
     }, [campaigns, db, appId]);
 
+    const userMenuRef = useRef(null);
+
+    useEffect(() => {
+        if (!showUserMenu) return undefined;
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape') setShowUserMenu(false);
+        };
+        const onClickOutside = (event) => {
+            if (userMenuRef.current && !userMenuRef.current.contains(event.target)) {
+                setShowUserMenu(false);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        document.addEventListener('mousedown', onClickOutside);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            document.removeEventListener('mousedown', onClickOutside);
+        };
+    }, [showUserMenu]);
+
     const formatDate = (date) => {
         if (!date) return 'Sin fecha';
         const d = date.seconds ? new Date(date.seconds * 1000) : new Date(date);
@@ -121,21 +143,28 @@ const LandingPage = ({
     return (
         <div className="min-h-screen bg-slate-900 text-white font-sans selection:bg-emerald-500/30">
             {/* Header */}
-            <header className="fixed top-0 w-full z-[1000] bg-slate-900 border-b border-slate-800 px-6 py-4 flex justify-between items-center transition-all">
-                <div className="flex items-center space-x-3 group cursor-pointer" onClick={() => window.location.reload()}>
+            <header className="fixed top-0 w-full z-[1000] bg-slate-900 border-b border-slate-800 px-4 sm:px-6 py-3.5 pt-safe flex justify-between items-center transition-all">
+                <button
+                    type="button"
+                    onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                    className="flex items-center space-x-3 group cursor-pointer text-left"
+                    aria-label="Volver arriba"
+                >
                     <div className="p-2 rounded-xl bg-emerald-500 shadow-lg shadow-emerald-500/20 group-hover:scale-110 transition-transform">
                         <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                         </svg>
                     </div>
-                    <span className="text-xl font-bold tracking-tight">Sembrador Elx</span>
-                </div>
+                    <span className="text-lg sm:text-xl font-bold tracking-tight">Sembrador Elx</span>
+                </button>
 
-                <div className="flex items-center space-x-3 md:space-x-4 relative">
+                <div className="flex items-center space-x-2 sm:space-x-3 relative" ref={userMenuRef}>
+                    <ThemeToggleButton />
                     {onSeedLabClick && (
                         <button
+                            type="button"
                             onClick={onSeedLabClick}
-                            className="bg-slate-800 hover:bg-slate-700 border border-emerald-500/30 text-emerald-300 px-3.5 py-2 rounded-xl text-xs md:text-sm font-bold flex items-center gap-2 transition-all"
+                            className="bg-slate-800 hover:bg-slate-700 border border-emerald-500/30 text-emerald-300 px-3 sm:px-3.5 py-2 rounded-xl text-xs md:text-sm font-bold flex items-center gap-2 transition-all"
                         >
                             <span>🧪</span>
                             <span className="hidden sm:inline">Open Seed Lab</span>
@@ -144,26 +173,30 @@ const LandingPage = ({
                     )}
                     {user && !user.isAnonymous ? (
                         <>
-                            <div
+                            <button
+                                type="button"
                                 onClick={() => setShowUserMenu(!showUserMenu)}
-                                className="flex items-center space-x-3 bg-slate-800 hover:bg-slate-700 rounded-full pl-2 pr-4 py-1.5 border border-slate-700 cursor-pointer transition-all"
+                                aria-expanded={showUserMenu}
+                                aria-haspopup="menu"
+                                aria-label="Menú de usuario"
+                                className="flex items-center space-x-2 sm:space-x-3 bg-slate-800 hover:bg-slate-700 rounded-full pl-2 pr-3 sm:pr-4 py-1.5 border border-slate-700 cursor-pointer transition-all max-w-[180px] sm:max-w-none"
                             >
                                 {user.photoURL ? (
-                                    <img src={user.photoURL} alt="Avatar" className="w-8 h-8 rounded-full border border-emerald-500/30" />
+                                    <img src={user.photoURL} alt="Avatar" className="w-8 h-8 rounded-full border border-emerald-500/30 shrink-0" />
                                 ) : (
-                                    <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500 text-xs font-bold">
+                                    <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500 text-xs font-bold shrink-0">
                                         {user.displayName?.charAt(0) || 'U'}
                                     </div>
                                 )}
-                                <span className="text-sm font-medium text-slate-200">{user.displayName || 'Usuario'}</span>
-                                <svg className={`w-4 h-4 text-slate-500 transition-transform ${showUserMenu ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <span className="text-sm font-medium text-slate-200 truncate">{user.displayName || 'Usuario'}</span>
+                                <svg className={`w-4 h-4 text-slate-400 transition-transform shrink-0 ${showUserMenu ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
                                 </svg>
-                            </div>
+                            </button>
 
                             {/* Dropdown Menu */}
                             {showUserMenu && (
-                                <div className="absolute top-12 right-0 w-64 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 animate-fade-in z-[1001]">
+                                <div role="menu" className="absolute top-12 right-0 w-64 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 animate-fade-in z-[1001]">
                                     <div className="p-3 mb-2 border-b border-slate-800">
                                         <div className="text-xs font-bold text-slate-500 uppercase tracking-widest">Ajustes / Perfil</div>
                                     </div>
@@ -225,7 +258,7 @@ const LandingPage = ({
                                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                                             </svg>
-                                            <span>Configuración Arba</span>
+                                            <span>Configuración ARBA</span>
                                         </button>
                                     )}
 
@@ -256,9 +289,9 @@ const LandingPage = ({
             <main className="pt-24 px-6 pb-12 max-w-7xl mx-auto">
                 {/* Hero / Intro */}
                 <div className="text-center mb-16 animate-fade-in">
-                    <h2 className="text-5xl font-extrabold mb-4 bg-gradient-to-r from-emerald-400 to-teal-400 bg-clip-text text-transparent">
+                    <h1 className="text-4xl sm:text-5xl font-extrabold mb-4 bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent">
                         Reforestación Comunitaria Inteligente
-                    </h2>
+                    </h1>
                     <p className="text-slate-400 text-lg max-w-2xl mx-auto">
                         Descubre jornadas de siembra cerca de ti y ayuda a reconstruir nuestro ecosistema local con tecnología de seguimiento en tiempo real.
                     </p>
@@ -315,22 +348,25 @@ const LandingPage = ({
                             scrollWheelZoom={false}
                         >
                             <MapLayerControl variant="dark" />
-                            {campaigns.filter(c => {
-                                if (mapFilter === 'all') return true;
-                                if (mapFilter === 'active') return c.status === 'active';
-                                if (mapFilter === 'finalized') return c.status !== 'active';
-                                if (mapFilter === 'managed') return user && (c.ownerId === user.uid || c.coordinators?.includes(user.uid));
-                                if (mapFilter === 'participated') return user && c.participants?.includes(user.uid);
-                                return true;
-                            }).map(c => {
-                                let pos = c.coordinates || approxCoords[c.id];
-                                if (!pos || (typeof pos === 'object' && Object.keys(pos).length === 0)) return null;
-
-                                const lat = typeof pos.latitude === 'number' ? pos.latitude : pos.lat;
-                                const lng = typeof pos.longitude === 'number' ? pos.longitude : pos.lng;
-
-                                if (typeof lat !== 'number' || typeof lng !== 'number') return null;
-
+                            {spreadOverlappingCoordinates(
+                                campaigns.filter(c => {
+                                    if (mapFilter === 'all') return true;
+                                    if (mapFilter === 'active') return c.status === 'active';
+                                    if (mapFilter === 'finalized') return c.status !== 'active';
+                                    if (mapFilter === 'managed') return user && (c.ownerId === user.uid || c.coordinators?.includes(user.uid));
+                                    if (mapFilter === 'participated') return user && c.participants?.includes(user.uid);
+                                    return true;
+                                }),
+                                (c) => {
+                                    const pos = c.coordinates || approxCoords[c.id];
+                                    if (!pos || (typeof pos === 'object' && Object.keys(pos).length === 0)) return null;
+                                    const lat = typeof pos.latitude === 'number' ? pos.latitude : pos.lat;
+                                    const lng = typeof pos.longitude === 'number' ? pos.longitude : pos.lng;
+                                    if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+                                    return [lat, lng];
+                                },
+                                { thresholdMeters: 40, radiusMeters: 60 }
+                            ).map(({ item: c, lat, lng }) => {
                                 return (
                                     <Marker
                                         key={c.id}
@@ -424,8 +460,17 @@ const LandingPage = ({
                         const renderCampaignCard = (c) => (
                             <div
                                 key={c.id}
+                                role="button"
+                                tabIndex={0}
                                 onClick={() => onSelectCampaign(c)}
-                                className="group bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 hover:border-emerald-500/50 rounded-3xl p-6 transition-all cursor-pointer transform hover:-translate-y-1"
+                                onKeyDown={(e) => {
+                                    if (e.target !== e.currentTarget) return;
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        onSelectCampaign(c);
+                                    }
+                                }}
+                                className="group bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 hover:border-emerald-500/50 rounded-3xl p-6 transition-all cursor-pointer transform hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                             >
                                 <div className="flex justify-between items-start gap-2 mb-4">
                                     <div className="flex flex-wrap items-center gap-1.5">
@@ -445,7 +490,7 @@ const LandingPage = ({
                                     )}
                                 </div>
                                 <h4 className="text-xl font-bold mb-2 group-hover:text-emerald-400 transition-colors uppercase">{c.name}</h4>
-                                <p className="text-slate-400 text-sm line-clamp-2 mb-4">{c.description || 'Contribuir a la plantación y seguimiento de especies autóctonas.'}</p>
+                                <p className="text-slate-400 text-sm line-clamp-3 mb-4">{c.description || 'Contribuir a la plantación y seguimiento de especies autóctonas.'}</p>
                                 {c.biome && (
                                     <div className="mb-4">
                                         <span className="inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-bold text-teal-400 bg-teal-500/10 border border-teal-500/20">

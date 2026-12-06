@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
@@ -14,6 +14,8 @@ import {
 import { ArrowLeft, User, Mail, Save, Camera, Globe, Instagram, AlignLeft, Loader2, ShieldCheck, Key, Eye, EyeOff, Check, X, AlertTriangle, Trash2 } from 'lucide-react';
 import Breadcrumbs from './Breadcrumbs';
 import { validatePassword, getStrengthLabel } from '../utils/auth-utils';
+import { ThemeToggleButton } from '../context/ThemeContext';
+import { useToast } from './ui/ToastProvider';
 
 const ProfileView = ({ db, user, userProfile, storage, onBack, onUpdateProfile, onNavigate }) => {
     // ... existing states ...
@@ -23,6 +25,17 @@ const ProfileView = ({ db, user, userProfile, storage, onBack, onUpdateProfile, 
     const [currentPassword, setCurrentPassword] = useState('');
     const [modalMessage, setModalMessage] = useState(null);
     const [showPassword, setShowPassword] = useState(false);
+
+    useEffect(() => {
+        if (!showPasswordModal) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                setShowPasswordModal(false);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [showPasswordModal]);
 
     // ... existing functions ...
 
@@ -108,27 +121,33 @@ const ProfileView = ({ db, user, userProfile, storage, onBack, onUpdateProfile, 
     const [uploading, setUploading] = useState(false);
     const [message, setMessage] = useState(null);
     const fileInputRef = useRef(null);
+    const { toast, confirmDialog } = useToast();
 
     const handleImageClick = () => {
         fileInputRef.current?.click();
     };
 
     const handleDeleteAccount = async () => {
-        const confirm = window.confirm('⚠ ¿ESTÁS SEGURO? Esta acción eliminará permanentemente tu cuenta y tu perfil de Sembrador. No podrás deshacerlo.');
-        if (!confirm) return;
+        const confirmed = await confirmDialog({
+            title: 'Eliminar cuenta permanentemente',
+            message: 'Esta acción eliminará permanentemente tu cuenta y tu perfil de Sembrador. No podrás deshacerlo.',
+            confirmLabel: 'Sí, eliminar cuenta',
+            destructive: true
+        });
+        if (!confirmed) return;
 
         setSaving(true);
         try {
             await deleteUser(user);
             await deleteDoc(doc(db, 'users', user.uid));
-            alert('Tu cuenta ha sido eliminada. ¡Gracias por haber formado parte!');
+            toast({ type: 'success', message: 'Tu cuenta ha sido eliminada. ¡Gracias por haber formado parte!' });
             onBack();
         } catch (err) {
             console.error(err);
             if (err.code === 'auth/requires-recent-login') {
-                alert('Por seguridad, debes haber iniciado sesión recientemente para eliminar tu cuenta. Vuelve a entrar e inténtalo de nuevo.');
+                toast({ type: 'warning', message: 'Por seguridad, vuelve a iniciar sesión antes de eliminar tu cuenta.' });
             } else {
-                alert('No se pudo eliminar la cuenta. Error: ' + err.message);
+                toast({ type: 'error', message: 'No se pudo eliminar la cuenta: ' + err.message });
             }
         } finally {
             setSaving(false);
@@ -205,17 +224,20 @@ const ProfileView = ({ db, user, userProfile, storage, onBack, onUpdateProfile, 
     return (
         <>
             <div className="min-h-screen bg-slate-900 text-white p-6 pb-24 font-sans">
-                <header className="flex items-center space-x-4 mb-8 text-left">
-                    <button onClick={onBack} className="p-2 bg-slate-800 rounded-xl hover:bg-slate-700 transition-colors">
-                        <ArrowLeft className="w-6 h-6" />
-                    </button>
-                    <div className="flex flex-col">
-                        <Breadcrumbs currentView="profile" onNavigate={onNavigate} />
-                        <h2 className="text-2xl font-bold">Mi Perfil</h2>
+                <header className="flex items-center justify-between gap-4 mb-8 text-left">
+                    <div className="flex items-center space-x-4">
+                        <button type="button" onClick={onBack} aria-label="Volver" className="p-2.5 bg-slate-800 rounded-xl hover:bg-slate-700 transition-colors">
+                            <ArrowLeft className="w-6 h-6" />
+                        </button>
+                        <div className="flex flex-col">
+                            <Breadcrumbs currentView="profile" onNavigate={onNavigate} />
+                            <h1 className="text-2xl font-bold">Mi Perfil</h1>
+                        </div>
                     </div>
+                    <ThemeToggleButton />
                 </header>
 
-                <div className="max-w-md mx-auto animate-fade-in">
+                <main className="max-w-md mx-auto animate-fade-in">
                     {/* Avatar Preview */}
                     <div className="flex flex-col items-center mb-10">
                         <div className="relative group cursor-pointer" onClick={handleImageClick}>
@@ -260,10 +282,11 @@ const ProfileView = ({ db, user, userProfile, storage, onBack, onUpdateProfile, 
 
                     <form onSubmit={handleSave} className="space-y-6">
                         <div className="space-y-2">
-                            <label className="text-xs font-black text-slate-500 uppercase tracking-widest ml-2">Nombre Público</label>
+                            <label htmlFor="profile-display-name" className="text-xs font-black text-slate-500 uppercase tracking-widest ml-2">Nombre Público</label>
                             <div className="relative">
                                 <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
                                 <input
+                                    id="profile-display-name"
                                     type="text"
                                     value={displayName}
                                     onChange={(e) => setDisplayName(e.target.value)}
@@ -275,10 +298,11 @@ const ProfileView = ({ db, user, userProfile, storage, onBack, onUpdateProfile, 
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-xs font-black text-slate-500 uppercase tracking-widest ml-2">Biografía</label>
+                            <label htmlFor="profile-bio" className="text-xs font-black text-slate-500 uppercase tracking-widest ml-2">Biografía</label>
                             <div className="relative">
                                 <AlignLeft className="absolute left-4 top-4 w-5 h-5 text-slate-500" />
                                 <textarea
+                                    id="profile-bio"
                                     value={bio}
                                     onChange={(e) => setBio(e.target.value)}
                                     placeholder="Cuéntanos un poco sobre ti..."
@@ -290,10 +314,11 @@ const ProfileView = ({ db, user, userProfile, storage, onBack, onUpdateProfile, 
 
                         <div className="grid grid-cols-1 gap-6">
                             <div className="space-y-2">
-                                <label className="text-xs font-black text-slate-500 uppercase tracking-widest ml-2">Sitio Web</label>
+                                <label htmlFor="profile-website" className="text-xs font-black text-slate-500 uppercase tracking-widest ml-2">Sitio Web</label>
                                 <div className="relative">
                                     <Globe className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
                                     <input
+                                        id="profile-website"
                                         type="url"
                                         value={website}
                                         onChange={(e) => setWebsite(e.target.value)}
@@ -304,10 +329,11 @@ const ProfileView = ({ db, user, userProfile, storage, onBack, onUpdateProfile, 
                             </div>
 
                             <div className="space-y-2">
-                                <label className="text-xs font-black text-slate-500 uppercase tracking-widest ml-2">Instagram</label>
+                                <label htmlFor="profile-instagram" className="text-xs font-black text-slate-500 uppercase tracking-widest ml-2">Instagram</label>
                                 <div className="relative">
                                     <Instagram className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
                                     <input
+                                        id="profile-instagram"
                                         type="text"
                                         value={instagram}
                                         onChange={(e) => setInstagram(e.target.value)}
@@ -402,21 +428,40 @@ const ProfileView = ({ db, user, userProfile, storage, onBack, onUpdateProfile, 
                             <button
                                 type="button"
                                 onClick={handleDeleteAccount}
-                                className="w-full flex items-center justify-center space-x-2 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white py-3 rounded-xl text-xs font-bold transition-all border border-red-500/20"
+                                className="w-full flex items-center justify-center space-x-2 bg-red-600/15 hover:bg-red-600 text-red-700 dark:text-red-400 hover:text-white py-3 rounded-xl text-xs font-bold transition-all border border-red-500/30"
                             >
                                 <Trash2 size={16} />
                                 <span>Eliminar mi cuenta definitivamente</span>
                             </button>
                         </div>
                     </div>
-                </div>
+                </main>
             </div>
 
             {/* Password Modal */}
             {showPasswordModal && (
-                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-                    <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl animate-fade-in">
-                        <h3 className="text-2xl font-bold mb-4">Configurar Contraseña</h3>
+                <div
+                    className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+                    onClick={() => togglePasswordModal(false)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="password-modal-title"
+                        onClick={(e) => e.stopPropagation()}
+                        className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl animate-fade-in relative"
+                    >
+                        <div className="flex items-center justify-between gap-2 mb-4">
+                            <h3 id="password-modal-title" className="text-2xl font-bold">Configurar Contraseña</h3>
+                            <button
+                                type="button"
+                                aria-label="Cerrar"
+                                onClick={() => togglePasswordModal(false)}
+                                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
 
                         {modalMessage && (
                             <div className={`mb-6 p-4 rounded-xl text-sm font-medium animate-fade-in ${modalMessage.type === 'success' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'

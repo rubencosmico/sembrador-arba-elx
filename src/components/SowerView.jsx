@@ -13,13 +13,16 @@ import { filterAndSortLogs } from '../utils/logUtils';
 import { MARKER_COLORS, SOWER_EXPERIENCE_OPTIONS } from '../utils/sowingUtils';
 import { getOfflinePhoto } from '../utils/db'; // Import DB utility
 import Breadcrumbs from './Breadcrumbs';
+import { ThemeToggleButton } from '../context/ThemeContext';
+import { useToast } from './ui/ToastProvider';
 
 const SowerView = ({
     db, appId, campaignId, seeds, groups,
     userId, userProfile, storage, onResetRole, isReadOnly,
     isOnline, pendingCount, saveToQueue, initialView = 'form',
-    onNavigate, campaign, role
+    onNavigate, campaign, role, canManage = false, onManageLots = null
 }) => {
+    const { toast, confirmDialog } = useToast();
     const [selectedGroupId, setSelectedGroupId] = useState(null);
     const [isUserCentric, setIsUserCentric] = useState(false);
     const [groupStats, setGroupStats] = useState({});
@@ -354,7 +357,7 @@ const SowerView = ({
 
         } catch (error) {
             console.error('Error guardando:', error);
-            alert("Error guardando: " + error.message);
+            toast({ type: 'error', message: 'Error guardando: ' + error.message });
         } finally {
             setIsSubmitting(false);
         }
@@ -451,94 +454,128 @@ const SowerView = ({
 
     const confirmAndDelete = async (logId) => {
         if (isReadOnly) return;
-        if (window.confirm("¿Estás seguro de que quieres eliminar este registro? Esta acción no se puede deshacer.")) {
-            setIsSubmitting(true); // Reuse submitting state for loading indication
-            try {
-                await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'logs', logId));
-                setAllTeamLogs(prev => prev.filter(l => l.id !== logId));
-                if (editingLog && editingLog.id === logId) {
-                    cancelEditing();
-                }
-            } catch (error) {
-                console.error("Error eliminando:", error);
-                alert("Error al eliminar el registro.");
-            } finally {
-                setIsSubmitting(false);
+        const confirmed = await confirmDialog({
+            title: 'Eliminar registro de siembra',
+            message: '¿Estás seguro de que quieres eliminar este registro? Esta acción no se puede deshacer.',
+            confirmLabel: 'Sí, eliminar',
+            destructive: true
+        });
+        if (!confirmed) return;
+
+        setIsSubmitting(true); // Reuse submitting state for loading indication
+        try {
+            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'logs', logId));
+            setAllTeamLogs(prev => prev.filter(l => l.id !== logId));
+            if (editingLog && editingLog.id === logId) {
+                cancelEditing();
             }
+            toast({ type: 'success', message: 'Registro eliminado del cuaderno.' });
+        } catch (error) {
+            console.error("Error eliminando:", error);
+            toast({ type: 'error', message: 'Error al eliminar el registro.' });
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
     return (
         <div className="min-h-screen bg-[#f1f5f0] pb-28 font-sans">
-            <header className="glass-card sticky top-0 z-30 px-6 py-4 flex justify-between items-end border-b border-amber-100/50">
-                <div className="flex gap-4 items-end">
-                    <button onClick={exitGroup} className="mb-1 text-emerald-950/30 hover:text-emerald-950/60 transition-colors">
-                        <LogOut size={20} />
+            <header className="glass-card sticky top-0 z-30 px-4 sm:px-6 py-3.5 flex justify-between items-center gap-3 border-b border-emerald-200/80">
+                <div className="flex gap-2 sm:gap-3 items-center min-w-0">
+                    <button
+                        type="button"
+                        onClick={exitGroup}
+                        aria-label="Salir de la misión"
+                        title="Salir de la misión"
+                        className="w-10 h-10 rounded-xl bg-white border border-emerald-200 flex items-center justify-center text-emerald-900 hover:bg-emerald-50 transition-colors shrink-0"
+                    >
+                        <LogOut size={18} />
                     </button>
-                    <button onClick={() => setShowManual(true)} className="mb-1 text-emerald-950/30 hover:text-emerald-950/60 transition-colors">
-                        <HelpCircle size={20} />
+                    <button
+                        type="button"
+                        onClick={() => setShowManual(true)}
+                        aria-label="Abrir manual rápido de campo"
+                        title="Manual rápido de campo"
+                        className="w-10 h-10 rounded-xl bg-white border border-emerald-200 flex items-center justify-center text-emerald-900 hover:bg-emerald-50 transition-colors shrink-0"
+                    >
+                        <HelpCircle size={18} />
                     </button>
-                    <div className="flex flex-col">
+                    <div className="flex flex-col min-w-0">
                         <Breadcrumbs campaign={campaign} role={role} onNavigate={onNavigate} />
                         <div className="flex items-center gap-1.5 mb-0.5">
-                            <span className={`w-2 h-2 rounded-full animate-pulse ${isReadOnly ? 'bg-red-500' : (!isOnline ? 'bg-gray-400' : 'bg-amber-500')}`}></span>
-                            <span className={`text-[10px] font-bold uppercase tracking-widest ${isReadOnly ? 'text-red-900/40' : (!isOnline ? 'text-gray-500' : 'text-amber-900/40')}`}>
+                            <span className={`w-2 h-2 rounded-full animate-pulse ${isReadOnly ? 'bg-red-600' : (!isOnline ? 'bg-slate-500' : 'bg-amber-600')}`}></span>
+                            <span className={`text-xs font-bold uppercase tracking-wider ${isReadOnly ? 'text-red-800' : (!isOnline ? 'text-slate-700' : 'text-amber-900')}`}>
                                 {isReadOnly ? 'Sólo lectura' : (!isOnline ? 'Sin Conexión' : 'Misión en curso')}
                             </span>
                             {!isReadOnly && (
-                                !isOnline ? <WifiOff size={10} className="text-gray-400 ml-1" /> : <Wifi size={10} className="text-emerald-400 ml-1" />
+                                !isOnline ? <WifiOff size={12} className="text-slate-600 ml-1" /> : <Wifi size={12} className="text-emerald-700 ml-1" />
                             )}
                         </div>
-                        <h2 className="text-xl font-extrabold text-emerald-950 leading-none">
+                        <h1 className="text-lg sm:text-xl font-extrabold text-emerald-950 leading-none truncate">
                             {isUserCentric ? 'Misión Personal' : (selectedGroup?.name || 'Cargando...')}
-                        </h2>
+                        </h1>
                     </div>
                 </div>
-                <div className="bg-emerald-950 text-white px-4 py-2 rounded-2xl shadow-lg border border-emerald-800 flex flex-col items-center min-w-[70px] relative">
-                    {pendingCount > 0 && !isReadOnly && (
-                        <div className="absolute -top-2 -left-2 bg-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-md border-2 border-white flex items-center gap-1">
-                            <UploadCloud size={10} /> {pendingCount}
-                        </div>
-                    )}
-                    <span className="text-[9px] font-bold uppercase tracking-tighter text-emerald-400">Total</span>
-                    <span className="text-xl font-black leading-none">{totalHoles}</span>
+                <div className="flex items-center gap-2 shrink-0">
+                    <ThemeToggleButton />
+                    <div className="bg-emerald-950 text-white px-3.5 py-2 rounded-2xl shadow-lg border border-emerald-800 flex flex-col items-center min-w-[64px] relative">
+                        {pendingCount > 0 && !isReadOnly && (
+                            <div className="absolute -top-2 -left-2 bg-amber-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow-md border-2 border-white flex items-center gap-1">
+                                <UploadCloud size={11} /> {pendingCount}
+                            </div>
+                        )}
+                        <span className="text-[11px] font-bold uppercase tracking-tight text-emerald-300">Total</span>
+                        <span className="text-xl font-black leading-none">{totalHoles}</span>
+                    </div>
                 </div>
             </header>
 
-            <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-[90%] max-w-sm">
-                <div className="glass-card p-1.5 rounded-[2.5rem] flex items-center shadow-2xl border border-emerald-100/30">
+            <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-sm pb-safe">
+                <div className="glass-card p-1.5 rounded-[2.5rem] flex items-center shadow-2xl border border-emerald-200">
                     {!isReadOnly && (
                         <button
+                            type="button"
                             onClick={() => setView('form')}
-                            className={`flex-1 flex flex-col items-center gap-1 py-3 rounded-[2rem] transition-all duration-300 
-                                ${view === 'form' ? 'bg-emerald-600 text-white shadow-lg' : 'text-emerald-900/40'}
-                                ${!hasSeeds ? 'opacity-40 grayscale' : ''}`}
+                            className={`flex-1 flex flex-col items-center gap-1 py-2.5 rounded-[2rem] transition-all duration-300 
+                                ${view === 'form' ? 'bg-emerald-700 text-white shadow-lg' : 'text-emerald-900'}
+                                ${!hasSeeds ? 'opacity-60' : ''}`}
                         >
-                            <PlusCircle size={20} /><span className="text-[10px] font-bold uppercase">Siembra</span>
+                            <PlusCircle size={20} /><span className="text-xs font-bold uppercase">Siembra</span>
                         </button>
                     )}
                     <button
+                        type="button"
                         onClick={() => setView('history')}
-                        className={`flex-1 flex flex-col items-center gap-1 py-3 rounded-[2rem] transition-all duration-300 
-                            ${view === 'history' ? 'bg-emerald-600 text-white shadow-lg' : 'text-emerald-900/40'}
-                            ${!hasLogs ? 'opacity-40 grayscale' : ''}`}
+                        className={`flex-1 flex flex-col items-center gap-1 py-2.5 rounded-[2rem] transition-all duration-300 
+                            ${view === 'history' ? 'bg-emerald-700 text-white shadow-lg' : 'text-emerald-900'}
+                            ${!hasLogs ? 'opacity-60' : ''}`}
                     >
-                        <History size={20} /><span className="text-[10px] font-bold uppercase">Cuaderno</span>
+                        <History size={20} /><span className="text-xs font-bold uppercase">Cuaderno</span>
                     </button>
                 </div>
             </div>
 
+            <main>
             {view === 'form' && !isReadOnly && (
                 <div className="px-3 md:px-5 pb-12 animate-slideUp max-w-lg mx-auto pt-4">
                     {!hasSeeds ? (
-                        <div className="glass-card p-8 rounded-3xl text-center flex flex-col items-center gap-4 border border-emerald-100/50 mt-10">
-                            <div className="w-16 h-16 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-500 mb-2">
+                        <div className="glass-card p-8 rounded-3xl text-center flex flex-col items-center gap-4 border border-emerald-200 mt-10">
+                            <div className="w-16 h-16 rounded-full bg-amber-100 flex items-center justify-center text-amber-800 mb-1">
                                 <AlertTriangle size={32} />
                             </div>
-                            <h3 className="text-xl font-bold text-emerald-900">Acceso Restringido</h3>
-                            <p className="text-emerald-600/80 leading-relaxed text-sm">
-                                Hace falta asignar primero semillas para poder registrar siembras en esta campaña.
+                            <h2 className="text-xl font-bold text-emerald-950">Aún no tienes semillas asignadas</h2>
+                            <p className="text-emerald-900 leading-relaxed text-sm">
+                                Antes de registrar hoyos necesitas tener semillas asignadas a tu usuario en algún lote de esta jornada.
                             </p>
+                            {canManage && typeof onManageLots === 'function' && (
+                                <button
+                                    type="button"
+                                    onClick={onManageLots}
+                                    className="px-5 py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black uppercase tracking-wider shadow-lg transition-colors"
+                                >
+                                    Ir a Lotes y asignarme semillas
+                                </button>
+                            )}
                         </div>
                     ) : (
                         <>
@@ -641,15 +678,16 @@ const SowerView = ({
                                         className="w-full pl-10 pr-4 py-2.5 bg-white border border-emerald-100 rounded-xl text-sm outline-none focus:border-emerald-500 transition-colors shadow-sm"
                                     />
                                     {searchTerm && (
-                                        <button onClick={() => setSearchTerm('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-400 hover:text-emerald-600">
+                                        <button type="button" aria-label="Limpiar búsqueda" onClick={() => setSearchTerm('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-700 hover:text-emerald-950">
                                             <X size={16} />
                                         </button>
                                     )}
                                 </div>
                                 <select
+                                    aria-label="Registros por página"
                                     value={logsPerPage}
                                     onChange={(e) => setLogsPerPage(parseInt(e.target.value))}
-                                    className="px-3 py-2.5 bg-white border border-emerald-100 rounded-xl text-sm outline-none focus:border-emerald-500 shadow-sm"
+                                    className="px-3 py-2.5 bg-white border border-emerald-200 rounded-xl text-sm text-emerald-950 outline-none focus:border-emerald-500 shadow-sm"
                                 >
                                     {PAGE_SIZE_OPTIONS.map(size => (
                                         <option key={size} value={size}>{size} / pág</option>
@@ -689,7 +727,7 @@ const SowerView = ({
                                 </div>
                             ) : (
                                 <>
-                                    <div className="text-xs text-emerald-800/50 text-center">
+                                    <div className="text-xs font-medium text-emerald-900 text-center">
                                         Mostrando {startIndex + 1}-{Math.min(endIndex, filteredAndSortedLogs.length)} de {filteredAndSortedLogs.length} registros
                                     </div>
 
@@ -697,62 +735,66 @@ const SowerView = ({
                                         {paginatedLogs.map(log => (
                                             <div
                                                 key={log.id}
-                                                className={`glass-card rounded-2xl border transition-all cursor-pointer overflow-hidden ${expandedLogId === log.id ? 'bg-emerald-50/80 border-emerald-200 shadow-md' : 'border-emerald-100/30 hover:bg-white/60'}`}
+                                                className={`glass-card rounded-2xl border transition-all cursor-pointer overflow-hidden ${expandedLogId === log.id ? 'bg-emerald-50/80 border-emerald-300 shadow-md' : 'border-emerald-200 hover:bg-white/80'}`}
                                                 onClick={() => setExpandedLogId(expandedLogId === log.id ? null : log.id)}
                                             >
-                                                <div className="p-4 flex justify-between items-center">
-                                                    <div className="flex-1">
+                                                <div className="p-4 flex justify-between items-center gap-3">
+                                                    <div className="flex-1 min-w-0">
                                                         <div className="font-bold text-emerald-950 text-sm flex items-center gap-2 flex-wrap">
                                                             <span>{log.seedName}</span>
                                                             {log.markerCode && (
-                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-mono text-[10px] font-black">
+                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-mono text-xs font-black">
                                                                     {log.markerColor && (
                                                                         <span className={`w-2 h-2 rounded-full ${MARKER_COLORS.find((c) => c.id === log.markerColor)?.dotClass || 'bg-emerald-500'}`}></span>
                                                                     )}
                                                                     {log.markerCode}
                                                                 </span>
                                                             )}
-                                                            {log.notes && <span className="w-1.5 h-1.5 bg-amber-400 rounded-full"></span>}
+                                                            {log.notes && <span className="w-1.5 h-1.5 bg-amber-500 rounded-full"></span>}
                                                         </div>
-                                                        <div className="text-xs text-emerald-800/50 flex items-center gap-2">
+                                                        <div className="text-xs font-medium text-emerald-900 flex items-center gap-2 mt-0.5">
                                                             <span>{log.microsite}</span>
-                                                            <span className="text-emerald-200">•</span>
+                                                            <span aria-hidden="true">•</span>
                                                             <span>{log.timestamp?.seconds ? new Date(log.timestamp.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'}</span>
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex items-center gap-2">
-                                                        <div className="text-right mr-1">
-                                                            <div className="font-black text-emerald-700 text-lg">{log.holeCount || 1}</div>
-                                                            <div className="text-[9px] font-bold text-emerald-800/30 uppercase">Golpes</div>
+                                                    <div className="flex items-center gap-2.5 shrink-0">
+                                                        <div className="text-right mr-0.5">
+                                                            <div className="font-black text-emerald-800 text-lg leading-tight">{log.holeCount || 1}</div>
+                                                            <div className="text-[11px] font-bold text-emerald-900 uppercase">{(log.holeCount || 1) === 1 ? 'Golpe' : 'Golpes'}</div>
                                                         </div>
 
                                                         {!isReadOnly && (
                                                             <>
                                                                 <button
+                                                                    type="button"
+                                                                    aria-label={`Editar registro ${log.seedName}`}
                                                                     onClick={(e) => {
                                                                         e.preventDefault();
                                                                         e.stopPropagation();
                                                                         setEditingLog(log);
                                                                         setView('form');
                                                                     }}
-                                                                    className="w-9 h-9 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600 hover:bg-emerald-100 active:scale-95 transition-all border border-emerald-100"
+                                                                    className="w-11 h-11 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-800 hover:bg-emerald-100 active:scale-95 transition-all border border-emerald-200"
                                                                 >
-                                                                    <Pencil size={16} />
+                                                                    <Pencil size={17} />
                                                                 </button>
                                                                 <button
+                                                                    type="button"
+                                                                    aria-label={`Eliminar registro ${log.seedName}`}
                                                                     onClick={(e) => {
                                                                         e.preventDefault();
                                                                         e.stopPropagation();
                                                                         confirmAndDelete(log.id);
                                                                     }}
-                                                                    className="w-9 h-9 bg-red-50 rounded-xl flex items-center justify-center text-red-500 hover:bg-red-100 active:scale-95 transition-all border border-red-100 shadow-sm"
+                                                                    className="w-11 h-11 bg-red-50 rounded-xl flex items-center justify-center text-red-700 hover:bg-red-100 active:scale-95 transition-all border border-red-200 shadow-sm"
                                                                 >
-                                                                    <Trash2 size={16} />
+                                                                    <Trash2 size={17} />
                                                                 </button>
                                                             </>
                                                         )}
-                                                        <div className="text-emerald-300 ml-1">
+                                                        <div className="text-emerald-700 ml-0.5">
                                                             {expandedLogId === log.id ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
                                                         </div>
                                                     </div>
@@ -878,6 +920,7 @@ const SowerView = ({
                     )}
                 </div>
             )}
+            </main>
 
             {showManual && <ManualView onClose={() => setShowManual(false)} />}
 

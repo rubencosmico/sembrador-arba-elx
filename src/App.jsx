@@ -31,8 +31,10 @@ import SeedLabView from './components/SeedLabView';
 import MigratePhotos from './utils/migrate-photos';
 import StorageDiagnostic from './components/StorageDiagnostic';
 import { useOfflineQueue } from './hooks/useOfflineQueue';
+import { useToast } from './components/ui/ToastProvider';
 
 function App() {
+    const { toast } = useToast();
     const [user, setUser] = useState(null);
     const [userProfile, setUserProfile] = useState(null);
     const [isSuperAdmin, setIsSuperAdmin] = useState(false);
@@ -177,7 +179,7 @@ function App() {
 
         onMessage(messaging, (payload) => {
             console.log('Mensaje en primer plano:', payload);
-            alert(`${payload.notification.title}: ${payload.notification.body}`);
+            toast({ type: 'info', message: `${payload.notification.title}: ${payload.notification.body}` });
         });
     };
 
@@ -199,7 +201,7 @@ function App() {
                         console.log("Sesión iniciada con Magic Link:", result.user.email);
                     } catch (err) {
                         console.error("Error al iniciar sesión con Magic Link:", err);
-                        alert("El enlace ha caducado o ya ha sido utilizado.");
+                        toast({ type: 'error', message: 'El enlace ha caducado o ya ha sido utilizado.' });
                     }
                 }
             };
@@ -629,6 +631,10 @@ function App() {
     }
 
     if (role === 'sower') {
+        const canManageCampaign = Boolean(
+            isSuperAdmin ||
+            (user && !user.isAnonymous && (campaign.ownerId === user.uid || campaign.coordinators?.includes(user.uid)))
+        );
         return (
             <SowerView
                 db={db} appId={appId} campaignId={campaign.id}
@@ -643,6 +649,8 @@ function App() {
                 onNavigate={handleNavigate}
                 campaign={campaign}
                 role={role}
+                canManage={canManageCampaign}
+                onManageLots={() => setRole('coordinator')}
             />
         );
     }

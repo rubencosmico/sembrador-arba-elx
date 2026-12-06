@@ -89,3 +89,75 @@ export const nudgeCoordinates = (lat, lng, direction, stepMeters = 0.25) => {
         lng: Number(nextLng.toFixed(7))
     };
 };
+
+const approxDistanceMeters = (lat1, lng1, lat2, lng2) => {
+    const metersPerDegreeLat = 111320;
+    const avgLatRad = (((lat1 + lat2) / 2) * Math.PI) / 180;
+    const metersPerDegreeLng = 111320 * Math.max(Math.cos(avgLatRad), 0.1);
+    const dLat = (lat2 - lat1) * metersPerDegreeLat;
+    const dLng = (lng2 - lng1) * metersPerDegreeLng;
+    return Math.hypot(dLat, dLng);
+};
+
+export const spreadOverlappingCoordinates = (
+    items = [],
+    getCoords,
+    { thresholdMeters = 25, radiusMeters = 35 } = {}
+) => {
+    if (!Array.isArray(items) || typeof getCoords !== 'function') return [];
+
+    const validEntries = [];
+    items.forEach((item) => {
+        const coords = getCoords(item);
+        if (!coords) return;
+        const lat = Array.isArray(coords) ? coords[0] : coords.lat;
+        const lng = Array.isArray(coords) ? coords[1] : coords.lng;
+        if (typeof lat !== 'number' || typeof lng !== 'number' || Number.isNaN(lat) || Number.isNaN(lng)) {
+            return;
+        }
+        validEntries.push({ item, lat, lng });
+    });
+
+    const clusters = [];
+    validEntries.forEach((entry) => {
+        const match = clusters.find(
+            (cluster) => approxDistanceMeters(cluster.anchorLat, cluster.anchorLng, entry.lat, entry.lng) <= thresholdMeters
+        );
+        if (match) {
+            match.entries.push(entry);
+        } else {
+            clusters.push({ anchorLat: entry.lat, anchorLng: entry.lng, entries: [entry] });
+        }
+    });
+
+    const result = [];
+    clusters.forEach((cluster) => {
+        const n = cluster.entries.length;
+        if (n === 1) {
+            const { item, lat, lng } = cluster.entries[0];
+            result.push({ item, lat, lng, isSpread: false });
+            return;
+        }
+
+        const centerLat = cluster.entries.reduce((sum, e) => sum + e.lat, 0) / n;
+        const centerLng = cluster.entries.reduce((sum, e) => sum + e.lng, 0) / n;
+        const metersPerDegreeLat = 111320;
+        const metersPerDegreeLng = 111320 * Math.max(Math.cos((centerLat * Math.PI) / 180), 0.1);
+
+        cluster.entries.forEach((entry, idx) => {
+            const angle = (2 * Math.PI * idx) / n;
+            const offsetLat = centerLat + (radiusMeters * Math.sin(angle)) / metersPerDegreeLat;
+            const offsetLng = centerLng + (radiusMeters * Math.cos(angle)) / metersPerDegreeLng;
+            result.push({
+                item: entry.item,
+                lat: Number(offsetLat.toFixed(7)),
+                lng: Number(offsetLng.toFixed(7)),
+                originalLat: entry.lat,
+                originalLng: entry.lng,
+                isSpread: true
+            });
+        });
+    });
+
+    return result;
+};

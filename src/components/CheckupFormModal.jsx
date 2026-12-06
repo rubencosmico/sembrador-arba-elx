@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     X, Camera, Save, Check, AlertTriangle, Sprout,
     Sun, BookOpen, ChevronDown, Scissors, Tag
@@ -18,6 +18,7 @@ import {
     extractInheritedCheckupDefaults
 } from '../utils/monitoringUtils';
 import { resolveSeedProtocolGuidance } from '../utils/sowingUtils';
+import { useToast } from './ui/ToastProvider';
 
 const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSaving = false }) => {
     const isQuercus = isQuercusSpecies(log?.seedName);
@@ -27,6 +28,7 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
     const inherited = extractInheritedCheckupDefaults(previousCheckups);
 
     const [phase, setPhase] = useState(() => getNextCheckupPhase(previousCheckups, log?.seedName));
+    const { toast } = useToast();
     const [status, setStatus] = useState('alive');
     const [survivingCount, setSurvivingCount] = useState(1);
     const [deadCount, setDeadCount] = useState(0);
@@ -38,10 +40,20 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
     const [weedCompetition, setWeedCompetition] = useState(inherited.weedCompetition);
     const [weeded15cm, setWeeded15cm] = useState(false);
     const [showCotyledonGuide, setShowCotyledonGuide] = useState(false);
+    const [showAdvancedS2S, setShowAdvancedS2S] = useState(Boolean(inherited.inheritedFromPhase));
     const [causes, setCauses] = useState([]);
     const [notes, setNotes] = useState('');
     const [photoDataUrl, setPhotoDataUrl] = useState(null);
     const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
+
+    useEffect(() => {
+        if (!log) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [log, onClose]);
 
     if (!log) return null;
 
@@ -62,7 +74,7 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
             setPhotoDataUrl(compressed);
         } catch (err) {
             console.error('Error compressing checkup photo', err);
-            alert('Error al procesar la imagen.');
+            toast({ type: 'error', message: 'Error al procesar la imagen.' });
         } finally {
             setIsProcessingPhoto(false);
         }
@@ -98,30 +110,24 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
 
     return (
         <div
-            className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-xl animate-fade-in"
+            className="fixed inset-0 z-[120] flex items-start sm:items-center justify-center bg-slate-950/90 p-3 sm:p-4 backdrop-blur-xl animate-fade-in"
             onClick={onClose}
         >
             <div
-                className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto no-scrollbar rounded-[2rem] border border-white/10 bg-slate-900 p-6 text-white shadow-2xl md:p-8"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="checkup-modal-title"
+                className="relative flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-[2rem] border border-white/10 bg-slate-900 text-white shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
             >
-                <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label="Cerrar formulario de revisión"
-                    className="absolute top-5 right-5 rounded-xl bg-white/5 p-2.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-                >
-                    <X size={20} />
-                </button>
-
-                <form onSubmit={handleSubmit} className="space-y-6 text-left">
-                    <div>
-                        <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-white/10 bg-slate-900 px-6 py-5 md:px-8 text-left">
+                    <div className="min-w-0">
+                        <div className="mb-1.5 inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-emerald-400">
                             <Sprout size={12} />
                             Revisión en Campo
                         </div>
                         <div className="flex flex-wrap items-center gap-2.5">
-                            <h3 className="text-2xl font-black uppercase leading-tight text-white">
+                            <h3 id="checkup-modal-title" className="text-xl sm:text-2xl font-black uppercase leading-tight text-white">
                                 {log.seedName || 'Punto de siembra'}
                             </h3>
                             {log.markerCode && (
@@ -135,6 +141,17 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
                             {log.microsite || 'Sin micrositio'} • Orientación {log.orientation || '-'} • {log.holeCount || 1} golpe(s)
                         </p>
                     </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Cerrar revisión"
+                        className="shrink-0 rounded-xl bg-white/5 p-2.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                    >
+                        <X size={20} />
+                    </button>
+                </div>
+
+                <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 md:p-8 space-y-6 text-left">
 
                     {previousCheckups.length > 0 && hasInheritedValues && (
                         <div className="rounded-2xl border border-teal-500/30 bg-teal-500/10 p-3 text-xs text-teal-200">
@@ -309,6 +326,7 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
                                 </div>
                             </div>
 
+                            {showAdvancedS2S && (
                             <div className="space-y-2">
                                 <label className="block text-[10px] font-black uppercase tracking-widest text-emerald-400">
                                     Vigor de Plántula
@@ -330,6 +348,7 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
                                     ))}
                                 </div>
                             </div>
+                            )}
                         </div>
                     )}
 
@@ -373,8 +392,23 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
                         </div>
                     )}
 
-                    {/* Semillistas ecological microsite metrics */}
-                    <div className="space-y-4 rounded-2xl border border-white/10 bg-slate-950/50 p-4">
+                    {/* Semillistas ecological microsite metrics + stressors (progressive disclosure) */}
+                    <div className="rounded-2xl border border-white/10 bg-slate-950/50 overflow-hidden">
+                        <button
+                            type="button"
+                            aria-expanded={showAdvancedS2S}
+                            onClick={() => setShowAdvancedS2S((prev) => !prev)}
+                            className="flex w-full items-center justify-between gap-2 p-4 text-left text-xs font-black uppercase tracking-wider text-slate-200 hover:bg-white/5 transition-colors"
+                        >
+                            <span className="flex items-center gap-2">
+                                <Sun size={14} className="text-amber-400 shrink-0" />
+                                <span>Variables ecológicas S2S y causas de estrés (Opcional)</span>
+                            </span>
+                            <ChevronDown size={16} className={`shrink-0 transition-transform ${showAdvancedS2S ? 'rotate-180' : ''}`} />
+                        </button>
+
+                        {showAdvancedS2S && (
+                        <div className="space-y-4 border-t border-white/10 p-4">
                         <div className="space-y-2">
                             <label className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-amber-300">
                                 <Sun size={12} />
@@ -470,32 +504,34 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
                             </span>
                             {weeded15cm && <Check size={15} />}
                         </button>
-                    </div>
 
-                    {/* Causes / field stressors */}
-                    <div className="space-y-2.5">
-                        <label className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                            <AlertTriangle size={12} className="text-amber-400" />
-                            Factores o Causas Observadas (Opcional)
-                        </label>
-                        <div className="flex flex-wrap gap-2">
-                            {CHECKUP_CAUSES.map((cause) => {
-                                const isSelected = causes.includes(cause.id);
-                                return (
-                                    <button
-                                        key={cause.id}
-                                        type="button"
-                                        onClick={() => toggleCause(cause.id)}
-                                        className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold transition-all ${isSelected
-                                            ? 'border-amber-400 bg-amber-400/20 text-amber-300'
-                                            : 'border-white/10 bg-white/5 text-slate-400 hover:bg-white/10'
-                                            }`}
-                                    >
-                                        {cause.label}
-                                    </button>
-                                );
-                            })}
+                        {/* Causes / field stressors */}
+                        <div className="space-y-2.5 pt-2 border-t border-white/10">
+                            <label className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                                <AlertTriangle size={12} className="text-amber-400" />
+                                Factores o Causas Observadas (Opcional)
+                            </label>
+                            <div className="flex flex-wrap gap-2">
+                                {CHECKUP_CAUSES.map((cause) => {
+                                    const isSelected = causes.includes(cause.id);
+                                    return (
+                                        <button
+                                            key={cause.id}
+                                            type="button"
+                                            onClick={() => toggleCause(cause.id)}
+                                            className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold transition-all ${isSelected
+                                                ? 'border-amber-400 bg-amber-400/20 text-amber-300'
+                                                : 'border-white/10 bg-white/5 text-slate-400 hover:bg-white/10'
+                                                }`}
+                                        >
+                                            {cause.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
+                        </div>
+                        )}
                     </div>
 
                     {/* Photo evidence */}
