@@ -292,6 +292,16 @@ const CampaignDashboard = ({
                 </div>
 
                 <div className="flex items-center gap-2">
+                    {isActive && isRealUser && !isSowDisabled && (
+                        <button
+                            type="button"
+                            onClick={() => onSelectRole('sower', 'form')}
+                            className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider px-3.5 py-2 rounded-xl transition-all shadow-lg shadow-emerald-500/20 flex items-center gap-1.5"
+                        >
+                            <PlusCircle size={15} />
+                            <span>Sembrar ahora</span>
+                        </button>
+                    )}
                     {!isRealUser && onLoginClick && (
                         <button
                             onClick={onLoginClick}
@@ -323,7 +333,7 @@ const CampaignDashboard = ({
                         </div>
                         <div>
                             <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest leading-none mb-1">Reforestación</p>
-                            <div className="text-4xl font-black">{totalHolesTotal} <span className="text-sm font-bold text-emerald-500">golpes</span></div>
+                            <div className="text-4xl font-black">{totalHolesTotal} <span className="text-sm font-bold text-emerald-500">{totalHolesTotal === 1 ? 'golpe' : 'golpes'}</span></div>
                         </div>
                     </div>
 
@@ -336,7 +346,7 @@ const CampaignDashboard = ({
                         </div>
                         <div className="z-10">
                             <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest leading-none mb-1">Comunidad</p>
-                            <div className="text-4xl font-black">{participantCount} <span className="text-sm font-bold text-teal-500">miembros</span></div>
+                            <div className="text-4xl font-black">{participantCount} <span className="text-sm font-bold text-teal-500">{participantCount === 1 ? 'miembro' : 'miembros'}</span></div>
                         </div>
 
                         {/* Member Avatars Overlap */}
@@ -372,12 +382,12 @@ const CampaignDashboard = ({
                 {/* Seeds / Lots Section */}
                 <section className="space-y-4">
                     <div className="flex items-center justify-between px-2">
-                        <h3 className="text-lg font-bold flex items-center gap-2">
+                        <h2 className="text-lg font-bold flex items-center gap-2">
                             <Package className="text-emerald-500" />
                             Variedades de Semilla
-                        </h3>
+                        </h2>
                         <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
-                            {Object.keys(groupedSeeds).length} Especies • {seeds.length} Lotes
+                            {Object.keys(groupedSeeds).length} {Object.keys(groupedSeeds).length === 1 ? 'Especie' : 'Especies'} • {seeds.length} {seeds.length === 1 ? 'Lote' : 'Lotes'}
                         </p>
                     </div>
 
@@ -628,7 +638,7 @@ const CampaignDashboard = ({
                                                                 </span>
                                                             )}
                                                         </div>
-                                                        <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{participants.find(p => p.uid === (log.ownerId || log.userId))?.displayName || log.userName || log.groupName} • {log.holeCount || 1} golpes</p>
+                                                        <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{participants.find(p => p.uid === (log.ownerId || log.userId))?.displayName || log.userName || log.groupName} • {log.holeCount || 1} {(log.holeCount || 1) === 1 ? 'golpe' : 'golpes'}</p>
                                                     </div>
                                                 </div>
                                                 <ChevronRight className="text-slate-700 group-hover:text-emerald-500 transition-colors shrink-0" />
@@ -644,8 +654,8 @@ const CampaignDashboard = ({
                 {/* Actions Grid */}
                 <section className="bg-white/5 border border-white/10 rounded-[3rem] p-8 md:p-12 shadow-2xl space-y-8">
                     <div className="text-center max-w-xl mx-auto space-y-2">
-                        <h3 className="text-2xl font-black uppercase">¿Cómo quieres participar?</h3>
-                        <p className="text-slate-400 text-sm">Gestiona tus propios registros o ayuda a rreforestar como sembrador.</p>
+                        <h2 className="text-2xl font-black uppercase">¿Cómo quieres participar?</h2>
+                        <p className="text-slate-400 text-sm">Gestiona tus propios registros o ayuda a reforestar como sembrador.</p>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -823,7 +833,7 @@ const CampaignDashboard = ({
                                         </div>
                                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
                                             <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Impacto</p>
-                                            <p className="text-sm font-black text-emerald-400">{selectedLog.holeCount || 1} GOLPES</p>
+                                            <p className="text-sm font-black text-emerald-400">{selectedLog.holeCount || 1} {(selectedLog.holeCount || 1) === 1 ? 'GOLPE' : 'GOLPES'}</p>
                                         </div>
                                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
                                             <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Micrositio</p>

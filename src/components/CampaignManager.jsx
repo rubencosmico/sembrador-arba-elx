@@ -98,6 +98,7 @@ const CampaignManager = ({
     const [verifyingCampaignDelete, setVerifyingCampaignDelete] = useState(false);
     const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
     const [isDeleting, setIsDeleting] = useState(false);
+    const [saveStatus, setSaveStatus] = useState('idle');
     const [showFilters, setShowFilters] = useState(false);
     const [filters, setFilters] = useState({
         seedId: '',
@@ -259,11 +260,14 @@ const CampaignManager = ({
     };
 
     const handleUpdateCampaign = async (id, data) => {
+        setSaveStatus('saving');
         try {
             await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'campaigns', id), data);
             setEditingCampaign(null);
+            setSaveStatus('saved');
         } catch (e) {
             console.error(e);
+            setSaveStatus('error');
             alert("Error actualizando jornada");
         }
     };
@@ -601,7 +605,20 @@ const CampaignManager = ({
                                 onNavigate={onNavigate}
                             />
                             <h2 className="text-xl font-bold truncate max-w-[200px] md:max-w-md">{camp?.name}</h2>
-                            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest leading-none mt-1">Gestión Centralizada</p>
+                            <div className="flex items-center gap-2 mt-1">
+                                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest leading-none">Gestión Centralizada</p>
+                                {activeTab === 'config' && (
+                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                        saveStatus === 'saving'
+                                            ? 'bg-amber-500/15 text-amber-300'
+                                            : saveStatus === 'error'
+                                                ? 'bg-rose-500/15 text-rose-300'
+                                                : 'bg-emerald-500/15 text-emerald-300'
+                                    }`}>
+                                        {saveStatus === 'saving' ? 'Guardando...' : saveStatus === 'error' ? 'Error al guardar' : 'Guardado automático'}
+                                    </span>
+                                )}
+                            </div>
                         </div>
                     </div>
 
@@ -828,26 +845,6 @@ const CampaignManager = ({
                                         </div>
                                     </div>
 
-                                    {/* Danger Zone */}
-                                    {(user?.uid === camp?.ownerId || isSuperAdmin) && (
-                                        <div className="pt-8 border-t border-red-500/20">
-                                            <div className="bg-red-500/5 p-8 rounded-[2rem] border border-red-500/20 space-y-4">
-                                                <div className="flex items-center gap-3 text-red-500">
-                                                    <Trash2 size={24} />
-                                                    <h3 className="text-lg font-black uppercase tracking-tight">Zona de Peligro</h3>
-                                                </div>
-                                                <p className="text-red-400/60 text-[11px] font-medium leading-relaxed">
-                                                    Al eliminar esta jornada, se borrarán de forma permanente todos sus lotes de semillas y todos los registros (golpes) de los sembradores. Esta acción no se puede deshacer.
-                                                </p>
-                                                <button
-                                                    onClick={() => setVerifyingCampaignDelete(true)}
-                                                    className="w-full px-8 py-4 bg-red-500 hover:bg-red-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all shadow-xl shadow-red-500/20 active:scale-95 flex items-center justify-center gap-3"
-                                                >
-                                                    <Trash2 size={18} /> Borrar Jornada Permanentemente
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
                                 </div>
                             </section>
 
@@ -921,6 +918,26 @@ const CampaignManager = ({
                                     </div>
                                 </div>
                             </section>
+
+                            {(user?.uid === camp?.ownerId || isSuperAdmin) && (
+                                <section className="lg:col-span-3 pt-4 border-t border-red-500/20">
+                                    <div className="bg-red-500/5 p-6 md:p-8 rounded-[2rem] border border-red-500/20 space-y-4">
+                                        <div className="flex items-center gap-3 text-red-500">
+                                            <Trash2 size={24} />
+                                            <h3 className="text-lg font-black uppercase tracking-tight">Zona de Peligro</h3>
+                                        </div>
+                                        <p className="text-red-400/80 text-xs font-medium leading-relaxed">
+                                            Al eliminar esta jornada, se borrarán de forma permanente todos sus lotes de semillas y todos los registros (golpes) de los sembradores. Esta acción no se puede deshacer.
+                                        </p>
+                                        <button
+                                            onClick={() => setVerifyingCampaignDelete(true)}
+                                            className="w-full sm:w-auto px-8 py-4 bg-red-600 hover:bg-red-700 text-white rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-xl shadow-red-500/20 active:scale-95 flex items-center justify-center gap-3"
+                                        >
+                                            <Trash2 size={18} /> Borrar Jornada Permanentemente
+                                        </button>
+                                    </div>
+                                </section>
+                            )}
                         </div>
                     )}
 
