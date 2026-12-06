@@ -95,7 +95,9 @@ const MonitoringRadarView = ({
     const [probeSurfaceState, setProbeSurfaceState] = useState('humedo');
     const [probeNotes, setProbeNotes] = useState('');
     const [isSavingProbe, setIsSavingProbe] = useState(false);
+    const [activeSubTab, setActiveSubTab] = useState('radar');
     const watchIdRef = useRef(null);
+    const csvInputRef = useRef(null);
 
     useEffect(() => {
         if (campaign?.soilTexture) {
@@ -426,7 +428,49 @@ const MonitoringRadarView = ({
                 </div>
             </div>
 
+            {/* Botón Rojo summary pill + Sub-tabs */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div role="tablist" aria-label="Vistas de seguimiento" className="flex flex-wrap gap-1.5 rounded-2xl border border-white/10 bg-slate-950/70 p-1.5">
+                    {[
+                        { id: 'radar', label: 'Radar y Diana' },
+                        { id: 'hydric', label: 'Botón Rojo y Catas' },
+                        { id: 'analytics', label: 'Analítica Semillistas' }
+                    ].map((tab) => (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={activeSubTab === tab.id}
+                            onClick={() => setActiveSubTab(tab.id)}
+                            className={`rounded-xl px-3.5 py-2 text-xs font-black uppercase tracking-wider transition-all ${activeSubTab === tab.id
+                                ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                                : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                                }`}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
+                </div>
+
+                {hydricBalance && (
+                    <button
+                        type="button"
+                        onClick={() => setActiveSubTab('hydric')}
+                        className={`inline-flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-black uppercase transition-all ${hydricBalance.redButton.status === 'green'
+                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                            : hydricBalance.redButton.status === 'red'
+                                ? 'border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                                : 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                            }`}
+                    >
+                        <Droplets size={14} />
+                        <span>Botón Rojo: {hydricBalance.redButton.label} · {hydricBalance.calibratedDepthCm} cm</span>
+                    </button>
+                )}
+            </div>
+
             {/* Inteligencia Hídrica · Semáforo Botón Rojo y Catas de Suelo */}
+            {activeSubTab === 'hydric' && (
             <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
@@ -457,16 +501,22 @@ const MonitoringRadarView = ({
                             ))}
                         </select>
 
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-black uppercase text-blue-300 hover:bg-blue-500/20">
+                        <input
+                            ref={csvInputRef}
+                            type="file"
+                            accept=".csv,.txt"
+                            aria-label="Seleccionar archivo CSV de MeteoElx"
+                            className="hidden"
+                            onChange={handleMeteoCsvUpload}
+                        />
+                        <button
+                            type="button"
+                            onClick={() => csvInputRef.current?.click()}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-black uppercase text-blue-300 hover:bg-blue-500/20"
+                        >
                             <Upload size={13} />
                             <span>{csvMeteoLabel ? `CSV: ${csvMeteoLabel}` : 'Importar CSV MeteoElx'}</span>
-                            <input
-                                type="file"
-                                accept=".csv,.txt"
-                                className="hidden"
-                                onChange={handleMeteoCsvUpload}
-                            />
-                        </label>
+                        </button>
                     </div>
                 </div>
 
@@ -620,8 +670,16 @@ const MonitoringRadarView = ({
                     )}
                 </div>
             </div>
+            )}
 
             {/* Official Semillistas Survival Metrics (T1 Emergence, S1 Global, S2 Post-Summer) */}
+            {activeSubTab === 'analytics' && (
+            <div className="space-y-6">
+            {stats.reviewedLogs > 0 && semillistas.t1EvaluatedLogs === 0 && (
+                <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-200">
+                    Hay {stats.reviewedLogs} revisión(es) registradas sin fase Semillistas (T1/T2) heredadas de registros anteriores; los porcentajes de emergencia y supervivencia estival solo computan revisiones con fase asignada.
+                </div>
+            )}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div className="rounded-3xl border border-emerald-500/20 bg-slate-950/60 p-4 space-y-1">
                     <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
@@ -679,7 +737,24 @@ const MonitoringRadarView = ({
                 </div>
             </div>
 
+            {/* Scientific Comparison Breakdowns */}
+            <div className="space-y-3">
+                <h4 className="flex items-center gap-2 px-1 text-base font-black uppercase text-white">
+                    <BarChart3 size={18} className="text-emerald-400" />
+                    Evidencia Metodológica (Éxito por Variable)
+                </h4>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <BreakdownBars title="Por Micrositio / Nodriza" items={stats.byMicrosite} />
+                    <BreakdownBars title="Por Orientación" items={stats.byOrientation} />
+                    <BreakdownBars title="Por Especie y Tratamiento" items={stats.byTreatment} />
+                </div>
+            </div>
+            </div>
+            )}
+
             {/* Map colored by survival status + Live GPS Radar button */}
+            {activeSubTab === 'radar' && (
+            <div className="space-y-6">
             <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1021,19 +1096,8 @@ const MonitoringRadarView = ({
                     })}
                 </div>
             </div>
-
-            {/* Scientific Comparison Breakdowns */}
-            <div className="space-y-3">
-                <h4 className="flex items-center gap-2 px-1 text-base font-black uppercase text-white">
-                    <BarChart3 size={18} className="text-emerald-400" />
-                    Evidencia Metodológica (Éxito por Variable)
-                </h4>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                    <BreakdownBars title="Por Micrositio / Nodriza" items={stats.byMicrosite} />
-                    <BreakdownBars title="Por Orientación" items={stats.byOrientation} />
-                    <BreakdownBars title="Por Especie y Tratamiento" items={stats.byTreatment} />
-                </div>
             </div>
+            )}
         </div>
     );
 };

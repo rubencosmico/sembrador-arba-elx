@@ -238,6 +238,7 @@ describe('CampaignManager', () => {
         });
 
         fireEvent.click(screen.getByText('Lotes'));
+        fireEvent.click(screen.getByRole('button', { name: /\+ Añadir Nuevo Lote/i }));
 
         const protocolSelect = await screen.findByLabelText('Protocolo Open Seed Lab');
         fireEvent.change(protocolSelect, { target: { value: 'proto-ceratonia-siliqua' } });
@@ -323,13 +324,15 @@ describe('CampaignManager', () => {
 
         fireEvent.click(screen.getByText('Lotes'));
 
-        expect(screen.getByText(/Atemperar el envase cerrado 1–2 horas/)).toBeInTheDocument();
         expect(screen.getByText(/Priming caducado/)).toBeInTheDocument();
         expect(screen.getByText(/Riesgo de choque térmico/)).toBeInTheDocument();
 
+        fireEvent.click(screen.getByRole('button', { name: /\+ Añadir Nuevo Lote/i }));
         fireEvent.change(screen.getByPlaceholderText('Ej: Encina, Algarrobo...'), {
             target: { value: 'Pistacia lentiscus' }
         });
+        fireEvent.click(screen.getByRole('button', { name: /Trazabilidad avanzada, peso y priming/i }));
+        expect(screen.getByText(/Atemperar el envase cerrado 1–2 horas/)).toBeInTheDocument();
         fireEvent.change(screen.getByLabelText('Peso Total (g)'), { target: { value: '250' } });
         fireEvent.change(screen.getByLabelText('Peso 50 sem. (g)'), { target: { value: '12.5' } });
         expect(screen.getByText('Estimación: 1000 semillas')).toBeInTheDocument();

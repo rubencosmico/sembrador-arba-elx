@@ -9,7 +9,7 @@ import {
     Calendar, Globe, Lock, Link as LinkIcon, Users,
     Package, ArrowRight, UserPlus, Camera, Trash2,
     Download, Search, Table as TableIcon, Map as MapIcon,
-    ChevronLeft, ChevronRight, ArrowUpDown, UploadCloud, Settings,
+    ChevronLeft, ChevronRight, ChevronDown, ArrowUpDown, UploadCloud, Settings,
     Crown, ShieldCheck, MapPin, AlertTriangle, ThermometerSnowflake, Scale,
     FlaskConical, FileText
 } from 'lucide-react';
@@ -103,6 +103,8 @@ const CampaignManager = ({
     const [isDeleting, setIsDeleting] = useState(false);
     const [saveStatus, setSaveStatus] = useState('idle');
     const [assignError, setAssignError] = useState('');
+    const [showNewLotForm, setShowNewLotForm] = useState(false);
+    const [showAdvancedLotFields, setShowAdvancedLotFields] = useState(false);
     const [showFilters, setShowFilters] = useState(false);
     const [filters, setFilters] = useState({
         seedId: '',
@@ -958,8 +960,30 @@ const CampaignManager = ({
                         </div>
                     )}
 
-                    {activeTab === 'seeds' && (
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    {activeTab === 'seeds' && (() => {
+                        const activeSeeds = campSeeds.filter(s => !s.deleted);
+                        const isNewLotFormOpen = showNewLotForm || activeSeeds.length === 0;
+                        return (
+                        <div className="space-y-6">
+                            {activeSeeds.length > 0 && (
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                                        {activeSeeds.length} {activeSeeds.length === 1 ? 'lote registrado' : 'lotes registrados'}
+                                    </p>
+                                    <button
+                                        type="button"
+                                        aria-expanded={isNewLotFormOpen}
+                                        onClick={() => setShowNewLotForm(prev => !prev)}
+                                        className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-emerald-500 text-slate-950 font-black text-xs uppercase tracking-widest shadow-lg shadow-emerald-500/20 hover:bg-emerald-400 transition-colors"
+                                    >
+                                        <PlusCircle size={16} />
+                                        <span>{isNewLotFormOpen ? 'Ocultar Nuevo Lote' : '+ Añadir Nuevo Lote'}</span>
+                                    </button>
+                                </div>
+                            )}
+
+                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                            {isNewLotFormOpen && (
                             <section className="lg:col-span-1 space-y-6">
                                 <div className="bg-white/5 p-8 rounded-[2.5rem] border border-white/10 sticky top-28">
                                     <h3 className="text-lg font-bold flex items-center gap-2 mb-6">
@@ -1060,11 +1084,22 @@ const CampaignManager = ({
                                             />
                                         </div>
 
-                                        {/* Trazabilidad, Priming y Nevera (P1.2) */}
-                                        <div className="bg-slate-950/50 p-4 rounded-2xl border border-white/10 space-y-3">
-                                            <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest flex items-center gap-1.5">
-                                                <Scale size={12} /> Trazabilidad, Priming y Nevera (Opcional)
-                                            </p>
+                                        {/* Trazabilidad, Priming y Nevera (P1.2 - Progressive Disclosure) */}
+                                        <div className="bg-slate-950/50 rounded-2xl border border-white/10 overflow-hidden">
+                                            <button
+                                                type="button"
+                                                aria-expanded={showAdvancedLotFields}
+                                                onClick={() => setShowAdvancedLotFields(prev => !prev)}
+                                                className="w-full p-4 flex items-center justify-between gap-2 text-left text-[10px] font-black text-emerald-400 uppercase tracking-widest hover:bg-white/5 transition-colors"
+                                            >
+                                                <span className="flex items-center gap-1.5">
+                                                    <Scale size={12} /> Trazabilidad avanzada, peso y priming (Opcional)
+                                                </span>
+                                                <ChevronDown size={15} className={`transition-transform ${showAdvancedLotFields ? 'rotate-180' : ''}`} />
+                                            </button>
+
+                                            {showAdvancedLotFields && (
+                                            <div className="px-4 pb-4 pt-2 space-y-3 border-t border-white/10">
 
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <div className="space-y-1">
@@ -1215,6 +1250,8 @@ const CampaignManager = ({
                                                 <ThermometerSnowflake size={14} className="shrink-0 text-blue-400 mt-0.5" />
                                                 <span>{FRIDGE_TEMPERING_CHECKLIST}</span>
                                             </div>
+                                            </div>
+                                            )}
                                         </div>
                                         <div className="space-y-2">
                                             <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Imagen del Lote</label>
@@ -1239,8 +1276,9 @@ const CampaignManager = ({
                                     </form>
                                 </div>
                             </section>
+                            )}
 
-                            <section className="lg:col-span-2 space-y-6">
+                            <section className={`${isNewLotFormOpen ? 'lg:col-span-2' : 'lg:col-span-3'} space-y-6`}>
                                 {assignError && (
                                     <div role="alert" className="p-3.5 rounded-2xl bg-amber-100 border border-amber-400 text-amber-950 text-xs font-bold flex items-center justify-between gap-3">
                                         <span>{assignError}</span>
@@ -1396,8 +1434,10 @@ const CampaignManager = ({
                                     )}
                                 </div>
                             </section>
+                            </div>
                         </div>
-                    )}
+                        );
+                    })()}
 
                     {activeTab === 'data' && (
                         <div className="space-y-8">

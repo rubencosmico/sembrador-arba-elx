@@ -498,7 +498,7 @@ const CampaignDashboard = ({
                                     <span className="flex w-2 h-2 rounded-full bg-emerald-500"></span>
                                 )}
                             </button>
-                            <p className="hidden md:block text-xs text-slate-500 font-medium italic">Mostrando {filteredLogs.length} registros</p>
+                            <p className="text-xs text-slate-400 font-medium italic">Mostrando {filteredLogs.length} registros</p>
                         </div>
                     </div>
 
@@ -642,7 +642,13 @@ const CampaignDashboard = ({
                                                                 </span>
                                                             )}
                                                         </div>
-                                                        <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{participants.find(p => p.uid === (log.ownerId || log.userId))?.displayName || log.userName || log.groupName} • {log.holeCount || 1} {(log.holeCount || 1) === 1 ? 'golpe' : 'golpes'}</p>
+                                                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                                            {participants.find(p => p.uid === (log.ownerId || log.userId))?.displayName || log.userName || log.groupName}
+                                                            {' • '}
+                                                            {log.holeCount || 1} {(log.holeCount || 1) === 1 ? 'golpe' : 'golpes'}
+                                                            {log.microsite ? ` • ${log.microsite}` : ''}
+                                                            {log.timestamp?.seconds ? ` • ${new Date(log.timestamp.seconds * 1000).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}` : ''}
+                                                        </p>
                                                     </div>
                                                 </div>
                                                 <ChevronRight className="text-slate-700 group-hover:text-emerald-500 transition-colors shrink-0" />

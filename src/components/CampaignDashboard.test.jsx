@@ -195,10 +195,12 @@ describe('CampaignDashboard - Monitoring & Metadata', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Seguimiento' }));
 
+        fireEvent.click(screen.getByRole('tab', { name: 'Analítica Semillistas' }));
         expect(await screen.findByText('% Emergencia (T1)')).toBeInTheDocument();
         expect(screen.getByText('Supervivencia 1 (Global)')).toBeInTheDocument();
         expect(screen.getByText('Supervivencia 2 (Estival)')).toBeInTheDocument();
 
+        fireEvent.click(screen.getByRole('tab', { name: 'Radar y Diana' }));
         const codeInput = screen.getByLabelText('Buscar punto por código físico o especie');
         fireEvent.change(codeInput, { target: { value: '014' } });
 
@@ -277,6 +279,7 @@ describe('CampaignDashboard - Monitoring & Metadata', () => {
         );
 
         fireEvent.click(screen.getByRole('button', { name: 'Seguimiento' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Botón Rojo y Catas' }));
 
         expect(await screen.findByText('Inteligencia Hídrica · Semáforo Botón Rojo')).toBeInTheDocument();
         expect(await screen.findByText('49 mm')).toBeInTheDocument();

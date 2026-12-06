@@ -204,6 +204,7 @@ describe('SowingForm', () => {
         expect(screen.getByText('Profundidad recomendada:')).toBeInTheDocument();
         expect(screen.getByText(/3–4 cm/)).toBeInTheDocument();
 
+        fireEvent.click(screen.getByRole('button', { name: /Opciones avanzadas/i }));
         fireEvent.click(screen.getByRole('button', { name: /Autogenerar/i }));
         expect(screen.getByLabelText('Código físico de marcador')).toHaveValue(expectedNextCode);
 
@@ -297,6 +298,7 @@ describe('SowingForm', () => {
             expect(screen.getByText('RTK FIX (< 5 cm)')).toBeInTheDocument();
             expect(screen.getByText('Promedio 5 muestras')).toBeInTheDocument();
 
+            fireEvent.click(screen.getByRole('button', { name: /Opciones avanzadas/i }));
             fireEvent.change(screen.getByLabelText('Tipo de marcador físico'), {
                 target: { value: 'biomarker_nfc' }
             });

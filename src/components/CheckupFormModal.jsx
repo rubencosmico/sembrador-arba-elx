@@ -40,6 +40,7 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
     const [weedCompetition, setWeedCompetition] = useState(inherited.weedCompetition);
     const [weeded15cm, setWeeded15cm] = useState(false);
     const [showCotyledonGuide, setShowCotyledonGuide] = useState(false);
+    const [showAdvancedS2S, setShowAdvancedS2S] = useState(Boolean(inherited.inheritedFromPhase));
     const [causes, setCauses] = useState([]);
     const [notes, setNotes] = useState('');
     const [photoDataUrl, setPhotoDataUrl] = useState(null);
@@ -311,6 +312,7 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
                                 </div>
                             </div>
 
+                            {showAdvancedS2S && (
                             <div className="space-y-2">
                                 <label className="block text-[10px] font-black uppercase tracking-widest text-emerald-400">
                                     Vigor de Plántula
@@ -332,6 +334,7 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
                                     ))}
                                 </div>
                             </div>
+                            )}
                         </div>
                     )}
 
@@ -375,8 +378,23 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
                         </div>
                     )}
 
-                    {/* Semillistas ecological microsite metrics */}
-                    <div className="space-y-4 rounded-2xl border border-white/10 bg-slate-950/50 p-4">
+                    {/* Semillistas ecological microsite metrics + stressors (progressive disclosure) */}
+                    <div className="rounded-2xl border border-white/10 bg-slate-950/50 overflow-hidden">
+                        <button
+                            type="button"
+                            aria-expanded={showAdvancedS2S}
+                            onClick={() => setShowAdvancedS2S((prev) => !prev)}
+                            className="flex w-full items-center justify-between gap-2 p-4 text-left text-xs font-black uppercase tracking-wider text-slate-200 hover:bg-white/5 transition-colors"
+                        >
+                            <span className="flex items-center gap-2">
+                                <Sun size={14} className="text-amber-400 shrink-0" />
+                                <span>Variables ecológicas S2S y causas de estrés (Opcional)</span>
+                            </span>
+                            <ChevronDown size={16} className={`shrink-0 transition-transform ${showAdvancedS2S ? 'rotate-180' : ''}`} />
+                        </button>
+
+                        {showAdvancedS2S && (
+                        <div className="space-y-4 border-t border-white/10 p-4">
                         <div className="space-y-2">
                             <label className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-amber-300">
                                 <Sun size={12} />
@@ -472,32 +490,34 @@ const CheckupFormModal = ({ log, previousCheckups = [], onClose, onSave, isSavin
                             </span>
                             {weeded15cm && <Check size={15} />}
                         </button>
-                    </div>
 
-                    {/* Causes / field stressors */}
-                    <div className="space-y-2.5">
-                        <label className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                            <AlertTriangle size={12} className="text-amber-400" />
-                            Factores o Causas Observadas (Opcional)
-                        </label>
-                        <div className="flex flex-wrap gap-2">
-                            {CHECKUP_CAUSES.map((cause) => {
-                                const isSelected = causes.includes(cause.id);
-                                return (
-                                    <button
-                                        key={cause.id}
-                                        type="button"
-                                        onClick={() => toggleCause(cause.id)}
-                                        className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold transition-all ${isSelected
-                                            ? 'border-amber-400 bg-amber-400/20 text-amber-300'
-                                            : 'border-white/10 bg-white/5 text-slate-400 hover:bg-white/10'
-                                            }`}
-                                    >
-                                        {cause.label}
-                                    </button>
-                                );
-                            })}
+                        {/* Causes / field stressors */}
+                        <div className="space-y-2.5 pt-2 border-t border-white/10">
+                            <label className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                                <AlertTriangle size={12} className="text-amber-400" />
+                                Factores o Causas Observadas (Opcional)
+                            </label>
+                            <div className="flex flex-wrap gap-2">
+                                {CHECKUP_CAUSES.map((cause) => {
+                                    const isSelected = causes.includes(cause.id);
+                                    return (
+                                        <button
+                                            key={cause.id}
+                                            type="button"
+                                            onClick={() => toggleCause(cause.id)}
+                                            className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold transition-all ${isSelected
+                                                ? 'border-amber-400 bg-amber-400/20 text-amber-300'
+                                                : 'border-white/10 bg-white/5 text-slate-400 hover:bg-white/10'
+                                                }`}
+                                        >
+                                            {cause.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
+                        </div>
+                        )}
                     </div>
 
                     {/* Photo evidence */}
