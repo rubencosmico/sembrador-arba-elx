@@ -1,21 +1,19 @@
 # Estado Actual del Proyecto
 
-**Última actualización:** 2026-12-05
-**Rama principal en producción:** `main` *(en producción tras merge `d20eba6`)*
-**Rama activa de desarrollo:** `main` *(rama `feature/semillistas-knowledge-base` fusionada y eliminada)*
+**Última actualización:** 2026-12-06
+**Rama principal en producción:** `main` *(en producción tras merge de `feature/ui-ux-field-mode`)*
+**Rama activa de desarrollo:** `main` *(rama `feature/ui-ux-field-mode` fusionada y eliminada)*
 **URL de Producción (Vercel):** https://sembrador-arba-elx.vercel.app
 
 ## 1. Situación General
-- **Etapas 1, 2, 3 y 4 COMPLETADAS Y EN PRODUCCIÓN (`main`):**
-  - **P0.1–P0.3:** Catálogo *Open Seed Lab* ampliado a 19 especies con ciencia Semillistas (`seedProtocolsCatalog.js`), puente GPS ↔ código físico `AA-MM-T-NNN` + modo *sticky* (`SowingForm.jsx`, `SowerView.jsx`), emulador local Firestore + `@firebase/rules-unit-testing` (`npm run test:rules`), buscador instantáneo por código físico, métricas `% Emergencia` / `Supervivencia 1` / `Supervivencia 2`, escarda 15 cm y guía de cotiledones (`MonitoringRadarView.jsx`, `CheckupFormModal.jsx`, `monitoringUtils.js`).
-  - **P1.1–P1.2:** Inteligencia Hídrica horaria ("Botón Rojo", escorrentía `9/5/2 L/h`, catas de suelo en `hydricBalanceUtils.js`) y trazabilidad completa de lotes/priming con caducidad 60 d y alerta de choque térmico (`seedLotUtils.js`, `CampaignManager.jsx`).
-  - **P2.A–P2.C:** Calculadoras SeedLab (`%MC` FW/DW, Microondas 2026, rehidratación de bellotas en `seedLabCalculators.js`), experimento A/B (`N ≥ 50`), tenencia/financiación, exportación Plantilla Semillistas (CSV S2S) y Dossier (Markdown), más GNSS RTK centimétrico (`RTK FIX < 5 cm`, promediado 5 s, bloqueo RTK opcional), **Diana Centimétrica QField (`< 1 m`)** y **Web NFC (`NTAG213`)** (`gnssRtkUtils.js`, `webNfcUtils.js`).
-  - **Manual y Etapa 5:** [doc/manual_sembrador.md](../../doc/manual_sembrador.md) actualizado con toda la funcionalidad `P0`–`P2`; `@google-cloud/storage` actualizado a `7.22.0` (`>= 7.19.0`, `firebase-admin@13.10.0`) y `TODO.md` cerrado/eliminado.
+- **Etapas 1–5 + UX-0 a UX-3 COMPLETADAS Y EN PRODUCCIÓN (`main`):**
+  - **P0.1–P2.C + Etapa 5:** Catálogo *Open Seed Lab* (19 especies), calculadoras `%MC`/Microondas/rehidratación, puente GPS ↔ código `AA-MM-T-NNN`, GNSS RTK (`< 5 cm`), Diana QField (`< 1 m`), Web NFC (`NTAG213`), Inteligencia Hídrica Botón Rojo + catas, trazabilidad de lotes/priming y exportación S2S/Dossier.
+  - **UX-0 a UX-3 (Modo Campo Diurno de Alto Contraste + Usabilidad):** Tema unificado por defecto en modo campo claro de alto contraste con conmutador a modo oscuro (`ThemeContext.jsx`, `index.css`), sistema global no bloqueante de notificaciones/confirmaciones (`ToastProvider.jsx`), `ManualView.jsx` sincronizado con `doc/manual_sembrador.md`, divulgación progresiva en formularios/radar/revisión/lotes (`SowingForm.jsx`, `MonitoringRadarView.jsx`, `CheckupFormModal.jsx`, `CampaignManager.jsx`), antisolapamiento de marcadores Leaflet (`spreadOverlappingCoordinates` en `mapLayers.js`), `viewport-fit=cover` + `.pt-safe`/`.pb-safe`, favicon PWA (`public/favicon.svg`) y accesibilidad modal (`role="dialog"`, `aria-modal`, `Escape`, teclado y landmarks).
 - **Suite de Tests, Build y Despliegue Verificados:**
-  - `npm run test:rules`: **21/21 tests en verde** (emulador local `demo-arba-elx`, `0` errores de límite de 1.000 expresiones).
-  - `npm run test:run`: **18/18 archivos, 68/68 tests en verde**.
-  - `npm run build`: **compilación Vite de producción en verde** (`1575` módulos).
-  - **Vercel Production (`https://sembrador-arba-elx.vercel.app/`):** sirviendo el bundle actual (`index-BD8-YTbC.js`).
+  - `npm run test:rules`: **21/21 tests en verde** (emulador local `demo-arba-elx`, `0` avisos de límite de 1.000 expresiones).
+  - `npm run test:run`: **21/21 archivos, 72/72 tests en verde**.
+  - `npm run build`: **compilación Vite de producción y PWA en verde** (`1577` módulos, bundle principal `index-BglwRpRA.js`).
+  - **Vercel Production (`https://sembrador-arba-elx.vercel.app/`):** sirviendo el bundle actual (`index-BglwRpRA.js`).
 
 ## 2. Seguridad Firebase Activa
 - **`firestore.rules` (en producción `arba-elx-siembra`):** Desplegada y verificada con la versión actual (`compiled successfully` y `released rules firestore.rules to cloud.firestore`), con soporte aditivo y retrocompatible para `P0.2`–`P2.C` (`logs`, `campaigns`, `seeds`, `checkups`). Sin bloqueos activos.

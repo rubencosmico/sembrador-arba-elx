@@ -1,5 +1,24 @@
 # Bitácora Técnica del Proyecto
 
+## [2026-12-06] — Despliegue UX-0 a UX-3 en Producción (`main`): Modo Campo Alto Contraste, Divulgación Progresiva y Accesibilidad
+
+### Resumen de la Sesión
+Tras auditar en vivo toda la aplicación y completar el plan **UX-0 → UX-3** en `feature/ui-ux-field-mode`, se fusionó la rama en `main` (`--no-ff`) sin modificar `firestore.rules` ni `storage.rules` y se verificó su despliegue en producción en Vercel.
+
+### Cambios Implementados
+- **UX-0 (`66a8e88`):** Icono PWA [favicon.svg](file:///home/ruben/dev/sembrador-arba-elx/public/favicon.svg) y metadatos (`viewport-fit=cover`, SEO) en [index.html](file:///home/ruben/dev/sembrador-arba-elx/index.html); modales sticky/scroll/Escape en [SeedLabView.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/SeedLabView.jsx); reubicación de `Zona de Peligro` y píldora de autoguardado en [CampaignManager.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/CampaignManager.jsx); corrección de copy/CTA/encabezados en [CampaignDashboard.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/CampaignDashboard.jsx) y [LandingPage.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/LandingPage.jsx).
+- **UX-1 (`dfb8bcf`):** Modo campo claro de alto contraste por defecto (`html:not(.dark)`) con conmutador a modo oscuro en [ThemeContext.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/context/ThemeContext.jsx) y [index.css](file:///home/ruben/dev/sembrador-arba-elx/src/index.css); sistema global `ToastProvider` (`toast`/`confirmDialog`) sustituyendo los diálogos nativos bloqueantes; [ManualView.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/ManualView.jsx) sincronizado con `P0`–`P2`; mejoras de objetivos táctiles (`44px`) y CTA directo en [SowerView.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/SowerView.jsx).
+- **UX-2 (`a0eb6b4`):** Divulgación progresiva y barra de envío sticky en [SowingForm.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/SowingForm.jsx); 3 sub-pestañas (`Radar y Diana`, `Botón Rojo y Catas`, `Analítica Semillistas`) y carga explícita de CSV en [MonitoringRadarView.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/MonitoringRadarView.jsx); acordeón S2S en [CheckupFormModal.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/CheckupFormModal.jsx); alta/trazabilidad plegable de lotes en [CampaignManager.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/CampaignManager.jsx) y filas enriquecidas en [CampaignDashboard.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/CampaignDashboard.jsx).
+- **UX-3 (`e79a4a7`):** Función `spreadOverlappingCoordinates` en [mapLayers.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/mapLayers.js) con tests en [mapLayers.test.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/mapLayers.test.js), integrada en [LandingPage.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/LandingPage.jsx) y [MapView.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/MapView.jsx); `pt-safe` y tarjetas accesibles por teclado; modales (`role="dialog"`, `aria-modal`, `Escape`, cierres etiquetados) y landmarks `<main>`/`<label htmlFor>` en [CheckupFormModal.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/CheckupFormModal.jsx), [CampaignDashboard.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/CampaignDashboard.jsx), [CampaignManager.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/CampaignManager.jsx) y [ProfileView.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/ProfileView.jsx).
+
+### Verificación
+- `npm run test:rules`: **1/1 archivo, 21/21 tests en verde** (`0` avisos AST).
+- `npm run test:run`: **21/21 archivos de test, 72/72 tests en verde**.
+- `npm run build`: **1577 módulos transformados, PWA generada en `dist/`** (`index-BglwRpRA.js`).
+- `firestore.rules` y `storage.rules` sin cambios respecto a producción.
+
+---
+
 ## [2026-12-05] — Implementación Completa Etapa 4 (`P0`–`P2`), Emulador Local de Reglas, Manual, Actualización GCS y Paso a Producción (`main`)
 
 ### Resumen de la Sesión
