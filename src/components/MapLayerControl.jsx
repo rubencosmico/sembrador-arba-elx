@@ -48,10 +48,10 @@ const MapLayerControl = ({
                 {MAP_LAYERS_LIST.map((layer) => {
                     const isActive = layer.id === activeLayer.id;
                     const buttonClass = isActive
-                        ? 'bg-emerald-600 text-white shadow-sm'
+                        ? 'bg-emerald-700 text-white shadow-sm'
                         : isDark
-                            ? 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                            : 'text-emerald-900/70 hover:bg-emerald-50 hover:text-emerald-900';
+                            ? 'text-slate-200 hover:bg-slate-800 hover:text-white'
+                            : 'text-emerald-950 hover:bg-emerald-50 hover:text-emerald-950';
 
                     return (
                         <button

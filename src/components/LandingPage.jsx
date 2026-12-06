@@ -277,7 +277,7 @@ const LandingPage = ({
                     ) : (
                         <button
                             onClick={onLoginClick}
-                            className="bg-emerald-500 hover:bg-emerald-600 px-5 py-2 rounded-xl text-sm font-semibold transition-all shadow-lg shadow-emerald-500/20 active:scale-95"
+                            className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-5 py-2 rounded-xl text-sm font-bold transition-all shadow-lg shadow-emerald-500/20 active:scale-95"
                         >
                             Explorar / Iniciar Sesión
                         </button>
@@ -474,7 +474,7 @@ const LandingPage = ({
                             >
                                 <div className="flex justify-between items-start gap-2 mb-4">
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                        <div className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${c.status === 'active' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-slate-700 text-slate-400'}`}>
+                                        <div className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${c.status === 'active' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-slate-700 text-slate-200'}`}>
                                             {c.status === 'active' ? '● ACTIVA' : 'FINALIZADA'}
                                         </div>
                                         <div className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-900/80 text-slate-300 border border-slate-700/60">
