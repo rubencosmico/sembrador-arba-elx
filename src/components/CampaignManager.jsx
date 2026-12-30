@@ -37,6 +37,7 @@ import {
     evaluateSeedLotAlerts
 } from '../utils/seedLotUtils';
 import { mergeProtocolsWithCommunity } from '../utils/seedProtocolsCatalog';
+import { CAMPAIGN_TYPES, getCampaignTypeInfo, slugifyZoneId } from '../utils/censusUtils';
 import MapView from './MapView';
 import Breadcrumbs from './Breadcrumbs';
 import { ThemeToggleButton } from '../context/ThemeContext';
@@ -52,6 +53,8 @@ const CampaignManager = ({
     const [editingCampaign, setEditingCampaign] = useState(null); // Simple name edit
     const [selectedCampaignId, setSelectedCampaignId] = useState(initialCampaignId || null); // Deep management
     const [newCampaignName, setNewCampaignName] = useState('');
+    const [newCampaignType, setNewCampaignType] = useState('sowing');
+    const [newCampaignZoneName, setNewCampaignZoneName] = useState('');
     const [isCreatingCampaign, setIsCreatingCampaign] = useState(false);
 
     useEffect(() => {
@@ -258,19 +261,29 @@ const CampaignManager = ({
     const handleCreateCampaign = async (e) => {
         e.preventDefault();
         if (!newCampaignName.trim()) return;
+        const trimmedZone = newCampaignZoneName.trim();
+        const payload = {
+            name: newCampaignName.trim(),
+            campaignType: newCampaignType,
+            zoneName: trimmedZone || null,
+            zoneId: slugifyZoneId(trimmedZone),
+            organizationName: 'ARBA Elx',
+            locationName: 'Elche, España',
+            biome: 'Matorral semiárido mediterráneo',
+            createdAt: serverTimestamp(),
+            status: 'active',
+            visibility: 'public',
+            ownerId: user.uid,
+            participants: [user.uid]
+        };
+        if (newCampaignType === 'census') {
+            payload.collectedProtectorsCount = 0;
+        }
         try {
-            await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'campaigns'), {
-                name: newCampaignName,
-                organizationName: 'ARBA Elx',
-                locationName: 'Elche, España',
-                biome: 'Matorral semiárido mediterráneo',
-                createdAt: serverTimestamp(),
-                status: 'active',
-                visibility: 'public',
-                ownerId: user.uid,
-                participants: [user.uid] // Owner is the first participant
-            });
+            await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'campaigns'), payload);
             setNewCampaignName('');
+            setNewCampaignType('sowing');
+            setNewCampaignZoneName('');
             setIsCreatingCampaign(false);
         } catch (e) {
             console.error(e);
@@ -584,6 +597,11 @@ const CampaignManager = ({
         [availableProtocols]
     );
 
+    const existingZones = React.useMemo(
+        () => Array.from(new Set(allCampaigns.map((c) => c.zoneName).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es')),
+        [allCampaigns]
+    );
+
     const totalHoles = logs.reduce((acc, log) => acc + (parseInt(log.holeCount) || 1), 0);
 
     // Deep Management View
@@ -690,6 +708,92 @@ const CampaignManager = ({
                                                 value={camp?.name || ''}
                                                 onChange={(e) => handleUpdateCampaign(camp.id, { name: e.target.value })}
                                             />
+                                        </div>
+
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div className="space-y-2">
+                                                <label htmlFor="camp-type" className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Tipo de Actuación</label>
+                                                <select
+                                                    id="camp-type"
+                                                    aria-label="Tipo de Actuación"
+                                                    className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-4 text-sm font-bold focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all"
+                                                    value={camp?.campaignType || 'sowing'}
+                                                    onChange={(e) => handleUpdateCampaign(camp.id, { campaignType: e.target.value })}
+                                                >
+                                                    {CAMPAIGN_TYPES.map((ct) => (
+                                                        <option key={ct.id} value={ct.id}>{ct.label}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div className="space-y-2">
+                                                <label htmlFor="camp-zone-name" className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Zona / Parcela Habitual</label>
+                                                <input
+                                                    id="camp-zone-name"
+                                                    aria-label="Zona / Parcela Habitual"
+                                                    list="existing-zones-list"
+                                                    className="w-full bg-slate-950/50 border border-white/10 rounded-2xl p-4 text-sm font-bold focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all"
+                                                    placeholder="Ej: Barranco de Barbasena — Sector Este"
+                                                    value={camp?.zoneName ?? ''}
+                                                    onChange={(e) => {
+                                                        const value = e.target.value;
+                                                        handleUpdateCampaign(camp.id, {
+                                                            zoneName: value.trim() || null,
+                                                            zoneId: slugifyZoneId(value)
+                                                        });
+                                                    }}
+                                                />
+                                                <datalist id="existing-zones-list">
+                                                    {existingZones.map((zone) => (
+                                                        <option key={zone} value={zone} />
+                                                    ))}
+                                                </datalist>
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-slate-950/40 p-4 rounded-2xl border border-white/10 flex flex-wrap items-center justify-between gap-4">
+                                            <div>
+                                                <label htmlFor="camp-collected-protectors" className="text-[10px] font-black text-amber-400 uppercase tracking-widest block">
+                                                    Protectores de marras recogidos
+                                                </label>
+                                                <p className="text-xs text-slate-400">Contador global de la jornada</p>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    aria-label="Restar protector recogido"
+                                                    onClick={() => handleUpdateCampaign(camp.id, {
+                                                        collectedProtectorsCount: Math.max(0, (parseInt(camp?.collectedProtectorsCount, 10) || 0) - 1)
+                                                    })}
+                                                    className="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 font-black text-lg"
+                                                >
+                                                    -
+                                                </button>
+                                                <input
+                                                    id="camp-collected-protectors"
+                                                    aria-label="Protectores de marras recogidos"
+                                                    type="number"
+                                                    min="0"
+                                                    max="100000"
+                                                    className="w-24 text-center bg-slate-950 border border-white/10 rounded-xl p-2.5 text-sm font-black outline-none focus:ring-2 focus:ring-amber-500/50"
+                                                    value={camp?.collectedProtectorsCount ?? 0}
+                                                    onChange={(e) => {
+                                                        const parsed = parseInt(e.target.value, 10);
+                                                        handleUpdateCampaign(camp.id, {
+                                                            collectedProtectorsCount: Number.isFinite(parsed) ? Math.max(0, Math.min(100000, parsed)) : 0
+                                                        });
+                                                    }}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    aria-label="Sumar protector recogido"
+                                                    onClick={() => handleUpdateCampaign(camp.id, {
+                                                        collectedProtectorsCount: Math.min(100000, (parseInt(camp?.collectedProtectorsCount, 10) || 0) + 1)
+                                                    })}
+                                                    className="w-10 h-10 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-lg"
+                                                >
+                                                    +
+                                                </button>
+                                            </div>
                                         </div>
 
                                         <div className="space-y-2">
@@ -1936,17 +2040,50 @@ const CampaignManager = ({
                             <div className="w-2 h-6 bg-emerald-500 rounded-full"></div>
                             <h3 className="font-bold text-xl uppercase tracking-tight">Nueva Jornada</h3>
                         </div>
-                        <form onSubmit={handleCreateCampaign} className="flex flex-col md:flex-row gap-4">
+                        <form onSubmit={handleCreateCampaign} className="space-y-4">
                             <input
                                 autoFocus
-                                placeholder="Nombre de la jornada (ej: Reforestación Sierra Elx)..."
-                                className="flex-1 p-5 bg-slate-800 border border-slate-700 rounded-3xl focus:ring-2 focus:ring-emerald-500/50 outline-none font-medium"
+                                placeholder="Nombre de la jornada (ej: Censo Barranco de Barbasena)..."
+                                className="w-full p-5 bg-slate-800 border border-slate-700 rounded-3xl focus:ring-2 focus:ring-emerald-500/50 outline-none font-medium"
                                 value={newCampaignName}
                                 onChange={e => setNewCampaignName(e.target.value)}
                             />
-                            <div className="flex gap-2">
-                                <button type="button" onClick={() => setIsCreatingCampaign(false)} className="px-8 py-5 font-bold text-slate-400 hover:bg-slate-800 rounded-3xl transition-colors">Cancelar</button>
-                                <button type="submit" className="px-10 py-5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-3xl font-bold shadow-xl shadow-emerald-500/20 transition-all active:scale-95">Crear</button>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-1.5">
+                                    <label htmlFor="new-camp-type" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Tipo de Actuación</label>
+                                    <select
+                                        id="new-camp-type"
+                                        aria-label="Tipo de nueva jornada"
+                                        value={newCampaignType}
+                                        onChange={e => setNewCampaignType(e.target.value)}
+                                        className="w-full p-4 bg-slate-800 border border-slate-700 rounded-2xl focus:ring-2 focus:ring-emerald-500/50 outline-none text-sm font-bold"
+                                    >
+                                        {CAMPAIGN_TYPES.map((ct) => (
+                                            <option key={ct.id} value={ct.id}>{ct.label}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label htmlFor="new-camp-zone" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Zona / Parcela (Opcional)</label>
+                                    <input
+                                        id="new-camp-zone"
+                                        aria-label="Zona de la nueva jornada"
+                                        list="existing-zones-list"
+                                        placeholder="Ej: Barranco de Barbasena"
+                                        value={newCampaignZoneName}
+                                        onChange={e => setNewCampaignZoneName(e.target.value)}
+                                        className="w-full p-4 bg-slate-800 border border-slate-700 rounded-2xl focus:ring-2 focus:ring-emerald-500/50 outline-none text-sm font-medium"
+                                    />
+                                    <datalist id="existing-zones-list">
+                                        {existingZones.map((zone) => (
+                                            <option key={zone} value={zone} />
+                                        ))}
+                                    </datalist>
+                                </div>
+                            </div>
+                            <div className="flex justify-end gap-2">
+                                <button type="button" onClick={() => setIsCreatingCampaign(false)} className="px-8 py-4 font-bold text-slate-400 hover:bg-slate-800 rounded-3xl transition-colors">Cancelar</button>
+                                <button type="submit" className="px-10 py-4 bg-emerald-500 hover:bg-emerald-600 text-slate-950 rounded-3xl font-black shadow-xl shadow-emerald-500/20 transition-all active:scale-95">Crear</button>
                             </div>
                         </form>
                     </section>
@@ -1966,11 +2103,22 @@ const CampaignManager = ({
                                 <div className="flex-1 flex items-center gap-6">
                                     <div className={`w-1 structure-pill h-16 rounded-full ${camp.status === 'active' ? 'bg-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.5)]' : 'bg-slate-700'}`}></div>
                                     <div>
-                                        <div className="flex items-center gap-3 mb-2">
+                                        <div className="flex flex-wrap items-center gap-2 mb-2">
                                             <h3 className="font-black text-2xl uppercase tracking-tight">{camp.name}</h3>
                                             <div className={`px-2 py-0.5 rounded-full text-[9px] font-black tracking-widest uppercase ${camp.status === 'active' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-slate-800 text-slate-500'}`}>
                                                 {camp.status === 'active' ? '● ACTIVA' : 'FINALIZADA'}
                                             </div>
+                                            {camp.campaignType && camp.campaignType !== 'sowing' && (
+                                                <div className="px-2.5 py-0.5 rounded-full text-[9px] font-black tracking-widest uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                                                    {getCampaignTypeInfo(camp.campaignType).shortLabel}
+                                                </div>
+                                            )}
+                                            {camp.zoneName && (
+                                                <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-black tracking-wider uppercase bg-teal-500/10 text-teal-300 border border-teal-500/20">
+                                                    <MapPin size={10} />
+                                                    <span>{camp.zoneName}</span>
+                                                </div>
+                                            )}
                                         </div>
                                         <div className="flex items-center gap-5 text-[10px] font-black text-slate-500 uppercase tracking-widest">
                                             <div className="flex items-center gap-2">

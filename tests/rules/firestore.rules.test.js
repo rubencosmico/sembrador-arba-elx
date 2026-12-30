@@ -694,3 +694,258 @@ describe('Firestore Security Rules — logs P2.C', () => {
         );
     });
 });
+
+describe('Firestore Security Rules — Fase A (Zonas + Censo de Plantones Vivos)', () => {
+    let testEnv;
+
+    beforeAll(async () => {
+        const rules = fs.readFileSync(RULES_PATH, 'utf8');
+        testEnv = await initializeTestEnvironment({
+            projectId: PROJECT_ID,
+            firestore: {
+                host: '127.0.0.1',
+                port: 8088,
+                rules
+            }
+        });
+    });
+
+    beforeEach(async () => {
+        await testEnv.clearFirestore();
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), campaignDocPath('camp-census')), {
+                name: 'Censo Sierra del Molar',
+                status: 'active',
+                visibility: 'public',
+                ownerId: 'owner-1',
+                coordinators: ['coord-1'],
+                participants: ['owner-1', 'coord-1', 'sower-1', 'reviewer-1'],
+                createdAt: Timestamp.now()
+            });
+        });
+    });
+
+    afterAll(async () => {
+        if (testEnv) {
+            await testEnv.cleanup();
+        }
+    });
+
+    it('allows campaign create and update with campaignType, zoneId, zoneName and collectedProtectorsCount', async () => {
+        const ownerDb = testEnv.authenticatedContext('owner-1', REAL_USER_CLAIMS).firestore();
+        const ref = doc(ownerDb, campaignDocPath('camp-new-census'));
+
+        await assertSucceeds(
+            setDoc(ref, {
+                name: 'Censo Zona Norte',
+                status: 'active',
+                visibility: 'public',
+                ownerId: 'owner-1',
+                participants: ['owner-1'],
+                campaignType: 'census',
+                zoneId: 'zone-norte-01',
+                zoneName: 'Barranco Norte',
+                collectedProtectorsCount: 12,
+                createdAt: Timestamp.now()
+            })
+        );
+
+        await assertSucceeds(
+            updateDoc(ref, {
+                campaignType: 'hybrid',
+                zoneId: 'zone-norte-02',
+                zoneName: 'Barranco Norte Ampliado',
+                collectedProtectorsCount: 25
+            })
+        );
+    });
+
+    it('rejects invalid campaignType or negative/float collectedProtectorsCount', async () => {
+        const ownerDb = testEnv.authenticatedContext('owner-1', REAL_USER_CLAIMS).firestore();
+        const ref = doc(ownerDb, campaignDocPath('camp-census'));
+
+        await assertFails(
+            updateDoc(ref, { campaignType: 'invalid_type' })
+        );
+
+        await assertFails(
+            updateDoc(ref, { collectedProtectorsCount: -1 })
+        );
+
+        await assertFails(
+            updateDoc(ref, { collectedProtectorsCount: 3.5 })
+        );
+
+        await assertFails(
+            updateDoc(ref, { collectedProtectorsCount: 100001 })
+        );
+    });
+
+    it('allows creating a baseline_census sapling log with initial alive checkup summary', async () => {
+        const sowerDb = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            setDoc(doc(sowerDb, logDocPath('log-baseline-1')), {
+                ...makeBaseLog('sower-1'),
+                campaignId: 'camp-census',
+                zoneId: 'zone-norte-01',
+                materialType: 'sapling',
+                recordOrigin: 'baseline_census',
+                saplingSize: 'medium',
+                alcorqueStatus: 'reparado',
+                protectorStatus: 'bueno',
+                protectorType: 'malla',
+                lastCheckupStatus: 'alive',
+                lastSurvivingCount: 1,
+                lastGrowthStage: 'established',
+                lastCheckupAt: Timestamp.now(),
+                lastCheckupBy: 'Rubén',
+                checkupCount: 0
+            })
+        );
+    });
+
+    it('allows worst-case baseline_census log create and coordinator update with all optional fields', async () => {
+        const sowerDb = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+        const fullLog = {
+            ...makeBaseLog('sower-1'),
+            campaignId: 'camp-census',
+            location: {
+                lat: 38.2661,
+                lng: -0.6865,
+                acc: 0.03,
+                gnssSource: 'rtk_external',
+                sampleCount: 8
+            },
+            photoUrl: 'https://example.com/sapling.jpg',
+            markerCode: '26-12-C-001',
+            markerColor: 'Verde',
+            sowerExperience: 'tecnico',
+            markerType: 'biomarker_nfc',
+            markerPlacement: 'north_50cm',
+            nfcTagId: '04:AA:BB:CC',
+            zoneId: 'zone-norte-01',
+            materialType: 'sapling',
+            recordOrigin: 'baseline_census',
+            saplingSize: 'large',
+            alcorqueStatus: 'reparado',
+            protectorStatus: 'bueno',
+            protectorType: 'malla',
+            lastCheckupStatus: 'alive',
+            lastSurvivingCount: 1,
+            lastGrowthStage: 'established',
+            lastCheckupAt: Timestamp.now(),
+            lastCheckupBy: 'Rubén',
+            checkupCount: 0
+        };
+        await assertSucceeds(setDoc(doc(sowerDb, logDocPath('log-baseline-full')), fullLog));
+
+        const coordDb = testEnv.authenticatedContext('coord-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            updateDoc(doc(coordDb, logDocPath('log-baseline-full')), {
+                saplingSize: 'medium',
+                alcorqueStatus: 'bueno',
+                protectorStatus: 'retirado',
+                protectorType: 'carton',
+                notes: 'Actualización completa de censo por coordinador',
+                updatedAt: Timestamp.now()
+            })
+        );
+    });
+
+    it('allows owner and coordinator to update census fields on a log', async () => {
+        await testEnv.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), logDocPath('log-census-edit')), {
+                ...makeBaseLog('sower-1'),
+                campaignId: 'camp-census',
+                zoneId: 'zone-norte-01',
+                materialType: 'sapling',
+                recordOrigin: 'baseline_census',
+                saplingSize: 'small',
+                alcorqueStatus: 'necesita_reparacion',
+                protectorStatus: 'danado',
+                protectorType: 'plastico',
+                lastCheckupStatus: 'alive',
+                lastSurvivingCount: 1,
+                lastGrowthStage: 'juvenile',
+                lastCheckupAt: Timestamp.now(),
+                lastCheckupBy: 'Rubén',
+                checkupCount: 0
+            });
+        });
+
+        const ownerDb = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            updateDoc(doc(ownerDb, logDocPath('log-census-edit')), {
+                saplingSize: 'medium',
+                alcorqueStatus: 'reparado',
+                updatedAt: Timestamp.now()
+            })
+        );
+
+        const coordDb = testEnv.authenticatedContext('coord-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            updateDoc(doc(coordDb, logDocPath('log-census-edit')), {
+                zoneId: 'zone-sur-02',
+                materialType: 'sapling',
+                recordOrigin: 'finding_unlogged',
+                saplingSize: 'large',
+                alcorqueStatus: 'bueno',
+                protectorStatus: 'retirado',
+                protectorType: 'carton',
+                updatedAt: Timestamp.now()
+            })
+        );
+    });
+
+    it('rejects lastCheckupStatus on create unless recordOrigin is baseline_census and status is alive', async () => {
+        const sowerDb = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+
+        await assertFails(
+            setDoc(doc(sowerDb, logDocPath('log-summary-no-origin')), {
+                ...makeBaseLog('sower-1'),
+                campaignId: 'camp-census',
+                lastCheckupStatus: 'alive'
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(sowerDb, logDocPath('log-summary-initial')), {
+                ...makeBaseLog('sower-1'),
+                campaignId: 'camp-census',
+                recordOrigin: 'initial',
+                lastCheckupStatus: 'alive'
+            })
+        );
+
+        await assertFails(
+            setDoc(doc(sowerDb, logDocPath('log-baseline-dead')), {
+                ...makeBaseLog('sower-1'),
+                campaignId: 'camp-census',
+                recordOrigin: 'baseline_census',
+                lastCheckupStatus: 'dead'
+            })
+        );
+    });
+
+    it('rejects invalid enum values for all log census fields', async () => {
+        const sowerDb = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+        const base = { ...makeBaseLog('sower-1'), campaignId: 'camp-census' };
+
+        await assertFails(setDoc(doc(sowerDb, logDocPath('bad-mat')), { ...base, materialType: 'cutting' }));
+        await assertFails(setDoc(doc(sowerDb, logDocPath('bad-orig')), { ...base, recordOrigin: 'unknown' }));
+        await assertFails(setDoc(doc(sowerDb, logDocPath('bad-size')), { ...base, saplingSize: 'huge' }));
+        await assertFails(setDoc(doc(sowerDb, logDocPath('bad-alc')), { ...base, alcorqueStatus: 'destruido' }));
+        await assertFails(setDoc(doc(sowerDb, logDocPath('bad-prot-st')), { ...base, protectorStatus: 'roto' }));
+        await assertFails(setDoc(doc(sowerDb, logDocPath('bad-prot-ty')), { ...base, protectorType: 'acero' }));
+    });
+
+    it('preserves backward compatibility for log create without census fields', async () => {
+        const sowerDb = testEnv.authenticatedContext('sower-1', REAL_USER_CLAIMS).firestore();
+        await assertSucceeds(
+            setDoc(doc(sowerDb, logDocPath('log-no-census')), {
+                ...makeBaseLog('sower-1'),
+                campaignId: 'camp-census'
+            })
+        );
+    });
+});

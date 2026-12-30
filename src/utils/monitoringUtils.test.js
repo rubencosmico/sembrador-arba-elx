@@ -139,6 +139,40 @@ describe('monitoringUtils', () => {
         expect(fullStats.semillistas.survival2Pct).toBe(50);
     });
 
+    it('excludes baseline_census logs from Semillistas emergence/survival metrics while counting them as alive in monitoring stats', () => {
+        const logs = [
+            {
+                id: 'c-1',
+                seedName: 'Algarrobo',
+                holeCount: 1,
+                quantity: '1',
+                recordOrigin: 'baseline_census',
+                materialType: 'sapling',
+                lastCheckupStatus: 'alive',
+                lastSurvivingCount: 1
+            },
+            {
+                id: 's-1',
+                seedName: 'Retama',
+                holeCount: 1,
+                quantity: '4',
+                lastCheckupStatus: 'alive',
+                lastSurvivingCount: 2
+            }
+        ];
+        const checkups = [
+            { id: 'chk-c1', logId: 'c-1', phase: 'T1', status: 'alive', survivingCount: 1, timestamp: { seconds: 100 } },
+            { id: 'chk-s1', logId: 's-1', phase: 'T1', status: 'alive', survivingCount: 2, timestamp: { seconds: 100 } }
+        ];
+
+        const stats = computeMonitoringStats(logs, [], checkups);
+        expect(stats.aliveLogs).toBe(2);
+        expect(stats.totalSurvivingSeedlings).toBe(3);
+        expect(stats.semillistas.t1EvaluatedLogs).toBe(1);
+        expect(stats.semillistas.totalT1SownSeeds).toBe(4);
+        expect(stats.semillistas.totalT1Emerged).toBe(2);
+    });
+
     it('suggests next checkup phase and extracts inherited sunlight & weed defaults', () => {
         expect(getNextCheckupPhase([])).toBe('T1');
         const prev = [

@@ -24,12 +24,27 @@ import {
     MARKER_TYPE_OPTIONS
 } from '../utils/gnssRtkUtils';
 import { normalizeNfcTagId, scanNfcTagOnce } from '../utils/webNfcUtils';
+import {
+    SAPLING_SIZE_OPTIONS,
+    ALCORQUE_STATUS_OPTIONS,
+    PROTECTOR_STATUS_OPTIONS,
+    PROTECTOR_TYPE_OPTIONS,
+    buildCensusSpeciesId,
+    buildCensusSpeciesCatalog,
+    findNearbyLogs,
+    getOptionLabel
+} from '../utils/censusUtils';
+import { formatDistanceMeters } from '../utils/monitoringUtils';
 import { useToast } from './ui/ToastProvider';
 
 const SowingForm = ({
     initialData,
     seeds,
     existingLogs = [],
+    campaignType = 'sowing',
+    campaignLogs = [],
+    recentSpecies = [],
+    currentUserId = null,
     editingLogId = null,
     stickyEnabled = false,
     onToggleSticky = null,
@@ -39,17 +54,24 @@ const SowingForm = ({
     onDelete,
     isSaving
 }) => {
+    const isCensusMode = campaignType === 'census';
     const initialSeedId = initialData?.seedId || stickyDefaults?.seedId || '';
     const initialSeed = seeds.find((s) => s.id === initialSeedId);
 
+    const [speciesQuery, setSpeciesQuery] = useState('');
     const [formData, setFormData] = useState({
         seedId: initialSeedId,
+        seedName: initialData?.seedName || initialSeed?.species || '',
         microsite: initialData?.microsite || stickyDefaults?.microsite || 'Nodriza Viva',
         orientation: initialData?.orientation || stickyDefaults?.orientation || 'Norte',
         withSubstrate: initialData?.withSubstrate ?? stickyDefaults?.withSubstrate ?? false,
         withProtector: initialData?.withProtector ?? stickyDefaults?.withProtector ?? false,
         quantity: String(initialData?.quantity || stickyDefaults?.quantity || '1'),
         holeCount: initialData?.holeCount || 1,
+        saplingSize: initialData?.saplingSize || '',
+        alcorqueStatus: initialData?.alcorqueStatus || '',
+        protectorStatus: initialData?.protectorStatus || '',
+        protectorType: initialData?.protectorType || '',
         markerCode: initialData?.markerCode || (
             stickyDefaults?.autoGenerateMarker
                 ? generateNextMarkerCode(existingLogs, {
@@ -97,7 +119,34 @@ const SowingForm = ({
 
     const selectedSeed = seeds.find((s) => s.id === formData.seedId) || null;
     const protocolGuidance = resolveSeedProtocolGuidance(selectedSeed);
+    const activeSpeciesLabel = isCensusMode
+        ? (formData.seedName || selectedSeed?.species || '')
+        : (selectedSeed?.species || '');
+    const mapLogs = campaignLogs.length > 0 ? campaignLogs : existingLogs;
+    const censusSpeciesCatalog = isCensusMode ? buildCensusSpeciesCatalog(seeds, mapLogs) : [];
+    const normalizedSpeciesQuery = speciesQuery.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const filteredCensusSpecies = isCensusMode
+        ? censusSpeciesCatalog.filter((entry) => {
+            if (!normalizedSpeciesQuery) return true;
+            const haystack = [entry.name, entry.scientificName, ...(entry.keywords || [])]
+                .join(' ')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '');
+            return haystack.includes(normalizedSpeciesQuery);
+        })
+        : [];
+    const hasExactSpeciesMatch = Boolean(
+        normalizedSpeciesQuery &&
+        censusSpeciesCatalog.some(
+            (entry) => entry.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') === normalizedSpeciesQuery
+        )
+    );
+    const nearbyDuplicates = isCensusMode
+        ? findNearbyLogs(currentLocation, mapLogs, { excludeLogId: editingLogId, thresholdMeters: 1.5 })
+        : [];
     const showSubzoneWarning =
+        !isCensusMode &&
         (parseInt(formData.holeCount, 10) > 1 || formData.microsite === 'Pino muerto / Rama caída') &&
         Boolean(formData.markerCode.trim());
 
@@ -338,8 +387,30 @@ const SowingForm = ({
     };
 
     const handleSelectSeed = (seed) => {
-        setFormData((prev) => ({ ...prev, seedId: seed.id }));
+        setFormData((prev) => ({ ...prev, seedId: seed.id, seedName: seed.species }));
         setMarkerTreatmentCode(inferMarkerTreatmentCode(seed));
+    };
+
+    const handleSelectCensusSpecies = ({ id, name }) => {
+        const cleanName = String(name || '').trim();
+        if (!cleanName) return;
+        setFormData((prev) => ({
+            ...prev,
+            seedId: id || buildCensusSpeciesId(cleanName),
+            seedName: cleanName
+        }));
+    };
+
+    const handleToggleProtectorStatus = (statusId) => {
+        setFormData((prev) => {
+            const nextStatus = prev.protectorStatus === statusId ? '' : statusId;
+            const keepsType = ['bueno', 'danado', 'retirado'].includes(nextStatus);
+            return {
+                ...prev,
+                protectorStatus: nextStatus,
+                protectorType: keepsType ? prev.protectorType : ''
+            };
+        });
     };
 
     const handleAutoGenerateMarker = () => {
@@ -350,7 +421,15 @@ const SowingForm = ({
     };
 
     const handleSubmit = async () => {
-        if (!formData.seedId) {
+        if (isCensusMode) {
+            const cleanName = String(formData.seedName || selectedSeed?.species || '').trim();
+            if (!cleanName) {
+                const msg = 'Falta indicar la especie del plantón vivo antes de guardar.';
+                setValidationError(msg);
+                toast({ type: 'warning', message: msg });
+                return;
+            }
+        } else if (!formData.seedId) {
             const msg = 'Falta elegir la semilla antes de guardar el golpe.';
             setValidationError(msg);
             toast({ type: 'warning', message: msg });
@@ -382,11 +461,24 @@ const SowingForm = ({
             finalLocation.sampleCount = currentLocation.sampleCount;
         }
 
-        const seedName = seeds.find((s) => s.id === formData.seedId)?.species || 'Desconocida';
+        const resolvedSeedName = isCensusMode
+            ? String(formData.seedName || selectedSeed?.species || '').trim()
+            : (seeds.find((s) => s.id === formData.seedId)?.species || 'Desconocida');
+        const resolvedSeedId = isCensusMode
+            ? (formData.seedId || buildCensusSpeciesId(resolvedSeedName))
+            : formData.seedId;
 
         const dataToSave = {
             ...formData,
-            holeCount: parseInt(formData.holeCount, 10) || 1,
+            seedId: resolvedSeedId,
+            holeCount: isCensusMode ? 1 : (parseInt(formData.holeCount, 10) || 1),
+            quantity: isCensusMode ? '1' : formData.quantity,
+            saplingSize: isCensusMode ? (formData.saplingSize || null) : null,
+            alcorqueStatus: isCensusMode ? (formData.alcorqueStatus || null) : null,
+            protectorStatus: isCensusMode ? (formData.protectorStatus || null) : null,
+            protectorType: isCensusMode && ['bueno', 'danado', 'retirado'].includes(formData.protectorStatus)
+                ? (formData.protectorType || null)
+                : null,
             markerCode: normalizeMarkerCode(formData.markerCode),
             markerColor: formData.markerColor || null,
             markerType: formData.markerType || null,
@@ -395,7 +487,7 @@ const SowingForm = ({
             sowerExperience: formData.sowerExperience || null,
             markerTreatmentCode,
             location: finalLocation,
-            seedName
+            seedName: resolvedSeedName
         };
 
         await onSave(dataToSave);
@@ -403,7 +495,7 @@ const SowingForm = ({
 
     return (
         <div className="space-y-6">
-            {!initialData && typeof onToggleSticky === 'function' && (
+            {!isCensusMode && !initialData && typeof onToggleSticky === 'function' && (
                 <button
                     type="button"
                     aria-pressed={stickyEnabled}
@@ -429,6 +521,86 @@ const SowingForm = ({
                 </button>
             )}
 
+            {isCensusMode ? (
+                <section className="mt-4 space-y-4">
+                    <div className="flex items-center justify-between px-1">
+                        <label htmlFor="census-species-search" className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em]">
+                            1. Especie del plantón vivo
+                        </label>
+                        {activeSpeciesLabel && (
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-black uppercase">
+                                {activeSpeciesLabel}
+                            </span>
+                        )}
+                    </div>
+
+                    {recentSpecies.length > 0 && (
+                        <div className="space-y-1.5">
+                            <span className="text-[10px] font-black text-emerald-800/70 uppercase tracking-widest px-1">
+                                Recientes
+                            </span>
+                            <div className="flex flex-wrap gap-2">
+                                {recentSpecies.map((item) => {
+                                    const active = activeSpeciesLabel.toLowerCase() === item.name.toLowerCase();
+                                    return (
+                                        <button
+                                            key={`recent-${item.name}`}
+                                            type="button"
+                                            onClick={() => handleSelectCensusSpecies(item)}
+                                            className={`px-3 py-2 rounded-xl text-xs font-black uppercase border-2 transition-all ${active ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm' : 'bg-white border-emerald-200 text-emerald-950 hover:border-emerald-400'}`}
+                                        >
+                                            {item.name}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
+                    <input
+                        id="census-species-search"
+                        type="text"
+                        value={speciesQuery}
+                        onChange={(e) => setSpeciesQuery(e.target.value)}
+                        placeholder="Buscar especie (ej. Algarrobo, Tetraclinis, Pino)..."
+                        className="w-full p-3.5 rounded-2xl border-2 border-emerald-200 bg-white text-sm font-bold text-emerald-950 outline-none focus:border-emerald-500"
+                    />
+
+                    {speciesQuery.trim() && !hasExactSpeciesMatch && (
+                        <button
+                            type="button"
+                            onClick={() => handleSelectCensusSpecies({
+                                id: buildCensusSpeciesId(speciesQuery.trim()),
+                                name: speciesQuery.trim()
+                            })}
+                            className="w-full p-3.5 rounded-2xl border-2 border-dashed border-emerald-500 bg-emerald-50 text-emerald-900 text-xs font-black uppercase text-left hover:bg-emerald-100 transition-colors"
+                        >
+                            + Usar "{speciesQuery.trim()}" como otra especie
+                        </button>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+                        {filteredCensusSpecies.map((entry) => {
+                            const active = activeSpeciesLabel.toLowerCase() === entry.name.toLowerCase();
+                            return (
+                                <button
+                                    key={entry.name}
+                                    type="button"
+                                    onClick={() => handleSelectCensusSpecies(entry)}
+                                    className={`p-3 rounded-2xl border-2 text-left transition-all ${active ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm' : 'bg-white border-emerald-100 text-emerald-950 hover:border-emerald-300'}`}
+                                >
+                                    <span className="block text-xs font-black uppercase leading-tight">{entry.name}</span>
+                                    {entry.scientificName && (
+                                        <span className={`block text-[10px] italic truncate mt-0.5 ${active ? 'text-emerald-100' : 'text-emerald-800/70'}`}>
+                                            {entry.scientificName}
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </section>
+            ) : (
             <section className="mt-4">
                 <label className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] block mb-3 px-1">1. ¿Qué estás sembrando?</label>
                 <div className="grid gap-3">
@@ -467,8 +639,11 @@ const SowingForm = ({
                     </div>
                 )}
             </section>
+            )}
 
             <section className="glass-card p-4 md:p-6 rounded-3xl shadow-sm border border-emerald-100/30 space-y-6">
+                {!isCensusMode && (
+                <>
                 {/* Hole Count */}
                 <div className="bg-amber-50 p-3 md:p-4 rounded-2xl border border-amber-200">
                     <label htmlFor="sowing-hole-count" className="text-xs font-bold text-amber-900 uppercase tracking-[0.14em] block mb-2">Cantidad de Golpes</label>
@@ -485,6 +660,105 @@ const SowingForm = ({
                         <button type="button" aria-label="Sumar golpe" onClick={() => setFormData((p) => ({ ...p, holeCount: p.holeCount + 1 }))} className="w-11 h-11 md:w-12 md:h-12 bg-white rounded-xl shadow text-amber-800 font-bold text-xl border border-amber-200">+</button>
                     </div>
                 </div>
+                </>
+                )}
+
+                {isCensusMode && (
+                    <div className="space-y-5">
+                        <div>
+                            <label className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] block mb-2.5">
+                                Porte aproximado (Opcional)
+                            </label>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                {SAPLING_SIZE_OPTIONS.map((opt) => {
+                                    const active = formData.saplingSize === opt.id;
+                                    return (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            aria-pressed={active}
+                                            onClick={() => setFormData((p) => ({ ...p, saplingSize: active ? '' : opt.id }))}
+                                            className={`p-3 rounded-2xl border-2 text-left transition-all ${active ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm' : 'bg-white border-emerald-200 text-emerald-950 hover:border-emerald-400'}`}
+                                        >
+                                            <span className="block text-xs font-black uppercase leading-tight">{opt.label}</span>
+                                            <span className={`block text-[10px] mt-0.5 ${active ? 'text-emerald-100' : 'text-emerald-800/70'}`}>{opt.sublabel}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] block mb-2.5">
+                                Estado del alcorque (Opcional)
+                            </label>
+                            <div className="grid grid-cols-2 gap-2">
+                                {ALCORQUE_STATUS_OPTIONS.map((opt) => {
+                                    const active = formData.alcorqueStatus === opt.id;
+                                    return (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            aria-pressed={active}
+                                            onClick={() => setFormData((p) => ({ ...p, alcorqueStatus: active ? '' : opt.id }))}
+                                            className={`p-3 rounded-2xl border-2 text-xs font-black uppercase transition-all ${active ? 'bg-teal-600 border-teal-600 text-white shadow-sm' : 'bg-white border-emerald-200 text-emerald-950 hover:border-teal-400'}`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="space-y-3">
+                            <div>
+                                <label className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] block mb-2.5">
+                                    Estado del protector (Opcional)
+                                </label>
+                                <div className="grid grid-cols-2 gap-2">
+                                    {PROTECTOR_STATUS_OPTIONS.map((opt) => {
+                                        const active = formData.protectorStatus === opt.id;
+                                        return (
+                                            <button
+                                                key={opt.id}
+                                                type="button"
+                                                aria-pressed={active}
+                                                onClick={() => handleToggleProtectorStatus(opt.id)}
+                                                className={`p-3 rounded-2xl border-2 text-xs font-black uppercase transition-all ${active ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-sm' : 'bg-white border-emerald-200 text-emerald-950 hover:border-amber-400'}`}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {['bueno', 'danado', 'retirado'].includes(formData.protectorStatus) && (
+                                <div className="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-200 space-y-2">
+                                    <label className="text-[11px] font-black text-amber-900 uppercase tracking-wider block">
+                                        Tipo de protector
+                                    </label>
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                        {PROTECTOR_TYPE_OPTIONS.map((opt) => {
+                                            const active = formData.protectorType === opt.id;
+                                            return (
+                                                <button
+                                                    key={opt.id}
+                                                    type="button"
+                                                    aria-pressed={active}
+                                                    onClick={() => setFormData((p) => ({ ...p, protectorType: active ? '' : opt.id }))}
+                                                    className={`py-2.5 px-2 rounded-xl border-2 text-xs font-black uppercase transition-all ${active ? 'bg-amber-600 border-amber-600 text-white shadow-sm' : 'bg-white border-amber-200 text-amber-950 hover:border-amber-400'}`}
+                                                >
+                                                    {opt.label}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
 
                 {/* Opciones avanzadas: Marcaje Físico, NFC y Perfil del Sembrador */}
                 <div className="rounded-2xl bg-emerald-50/60 border border-emerald-100 overflow-hidden">
@@ -688,6 +962,8 @@ const SowingForm = ({
                     )}
                 </div>
 
+                {!isCensusMode && (
+                <>
                 {/* Micrositio */}
                 <div>
                     <label className="text-xs font-bold text-emerald-900 uppercase tracking-[0.14em] block mb-3">Micrositio</label>
@@ -767,6 +1043,8 @@ const SowingForm = ({
                         </div>
                     )}
                 </div>
+                </>
+                )}
 
                 {/* Notas */}
                 <div>
@@ -866,13 +1144,28 @@ const SowingForm = ({
                         </button>
                     </div>
 
+                    {nearbyDuplicates.length > 0 && (
+                        <div role="alert" className="mt-2 p-3 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-semibold flex items-start gap-2">
+                            <AlertTriangle size={16} className="text-amber-700 shrink-0 mt-0.5" />
+                            <span>
+                                Posible duplicado a <strong>{formatDistanceMeters(nearbyDuplicates[0].distanceMeters)}</strong>:{' '}
+                                {nearbyDuplicates[0].log.seedName || 'Plantón'}
+                                {nearbyDuplicates[0].log.saplingSize ? ` (${getOptionLabel(SAPLING_SIZE_OPTIONS, nearbyDuplicates[0].log.saplingSize)})` : ''}
+                                {nearbyDuplicates[0].log.userName ? ` · por ${nearbyDuplicates[0].log.userName}` : ''}.
+                                Revisa el mapa antes de guardar si ya estaba censado.
+                            </span>
+                        </div>
+                    )}
+
                     {isMapOpen && (
                         <PrecisionMapPicker
                             location={currentLocation}
                             rawGpsLocation={rawGpsLocation}
-                            existingLogs={existingLogs}
+                            existingLogs={mapLogs}
                             editingLogId={editingLogId}
                             isManuallyPinned={isManuallyPinned}
+                            currentUserId={currentUserId}
+                            isCensusMode={isCensusMode}
                             onSelectCoordinates={handleSelectCoordinates}
                             onRecenterGps={handleRecenterGps}
                             onClose={() => setIsMapOpen(false)}
@@ -919,7 +1212,7 @@ const SowingForm = ({
                 {/* Botones de Acción */}
                 <div className="sticky bottom-24 z-30 bg-white/95 backdrop-blur-md p-3 rounded-3xl border border-emerald-200 shadow-lg space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-emerald-900 px-1">
-                        <span className="truncate">{selectedSeed?.species || 'Sin especie seleccionada'}</span>
+                        <span className="truncate">{activeSpeciesLabel || 'Sin especie seleccionada'}</span>
                         <span className="font-mono text-[11px]">
                             {currentLocation?.lat ? `GPS ±${Math.round(currentLocation.acc || 0)} m` : 'Sin GPS'}
                         </span>
@@ -934,7 +1227,9 @@ const SowingForm = ({
                         <span>
                             {isSaving ? 'Guardando...' :
                                 isProcessingPhoto ? 'Procesando Foto...' :
-                                    initialData ? 'Actualizar Registro' : 'Registrar Siembra'}
+                                    isCensusMode
+                                        ? (initialData ? 'Actualizar Plantón' : 'Guardar Plantón Vivo')
+                                        : (initialData ? 'Actualizar Registro' : 'Registrar Siembra')}
                         </span>
                     </button>
                 </div>

@@ -400,4 +400,75 @@ describe('CampaignDashboard - Monitoring & Metadata', () => {
             delete window.NDEFReader;
         }
     }, 15000);
+
+    it('unlocks census action without assigned seed lots, updates collected protectors counter, and displays sapling details', async () => {
+        const onSelectRoleMock = vi.fn();
+        const censusCampaign = {
+            ...mockCampaign,
+            campaignType: 'census',
+            zoneId: 'barranco-barbasena',
+            zoneName: 'Barranco Barbasena',
+            collectedProtectorsCount: 3
+        };
+        const censusLogs = [
+            {
+                id: 'c-log-1',
+                seedId: 'census_algarrobo',
+                seedName: 'Algarrobo',
+                materialType: 'sapling',
+                recordOrigin: 'baseline_census',
+                saplingSize: 'large',
+                alcorqueStatus: 'reparado',
+                protectorStatus: 'retirado',
+                protectorType: 'plastico',
+                lastCheckupStatus: 'alive',
+                lastSurvivingCount: 1,
+                holeCount: 1,
+                userName: 'Rubén',
+                location: { lat: 38.2661, lng: -0.6865, acc: 1.5 },
+                timestamp: { seconds: 1700000200 }
+            }
+        ];
+
+        render(
+            <CampaignDashboard
+                db={mockDb}
+                appId="test-app"
+                campaign={censusCampaign}
+                user={{ uid: 'owner-1', displayName: 'Lucía', isAnonymous: false }}
+                userProfile={{ displayName: 'Lucía' }}
+                logs={censusLogs}
+                seeds={[]}
+                onSelectRole={onSelectRoleMock}
+                onBack={vi.fn()}
+                onLoginClick={vi.fn()}
+                isSuperAdmin={false}
+            />
+        );
+
+        expect(screen.getByText('Censo Zona')).toBeInTheDocument();
+        expect(screen.getByText('Barranco Barbasena')).toBeInTheDocument();
+        expect(screen.getByText('plantón vivo')).toBeInTheDocument();
+        expect(screen.getByTestId('collected-protectors-value')).toHaveTextContent('3');
+
+        fireEvent.click(screen.getByRole('button', { name: /Censar Plantón/i }));
+        expect(onSelectRoleMock).toHaveBeenCalledWith('sower', 'form');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Sumar 5 protectores recogidos' }));
+        expect(screen.getByTestId('collected-protectors-value')).toHaveTextContent('8');
+        await waitFor(() => {
+            expect(firestore.updateDoc).toHaveBeenCalledWith(
+                'artifacts/test-app/public/data/campaigns/camp-1',
+                { collectedProtectorsCount: 8 }
+            );
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Lista' }));
+        fireEvent.click(screen.getByRole('heading', { name: 'Algarrobo' }));
+
+        expect(await screen.findByText('Censo Base Vivo')).toBeInTheDocument();
+        expect(screen.getByText(/Consolidado \(> 80 cm\)/)).toBeInTheDocument();
+        expect(screen.getByText(/Reparado hoy/)).toBeInTheDocument();
+        expect(screen.getByText(/Retirado hoy \(Plástico\)/)).toBeInTheDocument();
+    });
 });

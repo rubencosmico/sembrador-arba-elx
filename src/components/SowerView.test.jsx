@@ -212,4 +212,73 @@ describe('SowerView Integration', () => {
         expect(screen.getByRole('spinbutton').value).toBe('1');
         expect(screen.getByLabelText('Código físico de marcador').value).toMatch(/^\d{2}-\d{2}-C-002$/);
     }, 15000);
+
+    it('opens census form without assigned lots and saves living sapling as baseline_census with alive summary', async () => {
+        render(
+            <SowerView
+                db={mockDb}
+                appId={mockAppId}
+                campaignId="camp-census"
+                campaign={{
+                    id: 'camp-census',
+                    name: 'Censo Barbasena',
+                    campaignType: 'census',
+                    zoneId: 'barranco-barbasena',
+                    zoneName: 'Barranco Barbasena',
+                    status: 'active'
+                }}
+                seeds={[]}
+                groups={[]}
+                campaignLogs={[]}
+                userId={mockUserId}
+                userProfile={{ displayName: 'Rubén' }}
+                storage={{}}
+                onResetRole={vi.fn()}
+            />
+        );
+
+        expect(screen.queryByText('Aún no tienes semillas asignadas')).not.toBeInTheDocument();
+        expect(screen.getByText('1. Especie del plantón vivo')).toBeInTheDocument();
+
+        const searchInput = screen.getByLabelText('1. Especie del plantón vivo');
+        fireEvent.change(searchInput, { target: { value: 'Algarrobo' } });
+        fireEvent.click(screen.getByRole('button', { name: /Algarrobo/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Consolidado \(> 80 cm\)/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Reparado hoy' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Dañado / Reponer' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Cartón' }));
+
+        fireEvent.click(screen.getByRole('button', { name: /Guardar Plantón Vivo/i }));
+
+        await waitFor(() => {
+            expect(firestore.addDoc).toHaveBeenCalledTimes(1);
+        });
+
+        const saved = firestore.addDoc.mock.calls[0][1];
+        expect(saved).toMatchObject({
+            campaignId: 'camp-census',
+            zoneId: 'barranco-barbasena',
+            seedId: 'census_algarrobo',
+            seedName: 'Algarrobo',
+            materialType: 'sapling',
+            recordOrigin: 'baseline_census',
+            saplingSize: 'large',
+            alcorqueStatus: 'reparado',
+            protectorStatus: 'danado',
+            protectorType: 'carton',
+            withProtector: true,
+            withSubstrate: false,
+            microsite: 'Alcorque',
+            orientation: null,
+            lastCheckupStatus: 'alive',
+            lastSurvivingCount: 1,
+            lastGrowthStage: 'established',
+            checkupCount: 0,
+            lastCheckupBy: 'Rubén'
+        });
+
+        await waitFor(() => {
+            expect(screen.getByText(/Guardado: Algarrobo/)).toBeInTheDocument();
+        });
+    }, 15000);
 });

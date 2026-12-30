@@ -446,4 +446,71 @@ describe('CampaignManager', () => {
         createObjectUrlSpy.mockRestore();
         revokeObjectUrlSpy.mockRestore();
     });
+
+    it('creates a census campaign with zone slug and updates campaignType, zoneName and collectedProtectorsCount in settings', async () => {
+        firestore.addDoc.mockResolvedValue({ id: 'new-camp-census' });
+
+        render(
+            <CampaignManager
+                db={mockDb}
+                appId={mockAppId}
+                user={mockUser}
+                isSuperAdmin={false}
+                onBack={vi.fn()}
+                onNavigate={vi.fn()}
+            />
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText('Jornada Serra del Molar')).toBeInTheDocument();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /Crear Nueva Jornada de Siembra/i }));
+        fireEvent.change(screen.getByPlaceholderText(/Nombre de la jornada/i), {
+            target: { value: 'Censo Barbasena 3/1' }
+        });
+        fireEvent.change(screen.getByLabelText('Tipo de nueva jornada'), {
+            target: { value: 'census' }
+        });
+        fireEvent.change(screen.getByLabelText('Zona de la nueva jornada'), {
+            target: { value: 'Barranco de Barbasena' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
+
+        await waitFor(() => {
+            expect(firestore.addDoc).toHaveBeenCalledWith(
+                'artifacts/test-app/public/data/campaigns',
+                expect.objectContaining({
+                    name: 'Censo Barbasena 3/1',
+                    campaignType: 'census',
+                    zoneName: 'Barranco de Barbasena',
+                    zoneId: 'barranco-de-barbasena',
+                    collectedProtectorsCount: 0
+                })
+            );
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /Gestionar/i }));
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: 'Jornada Serra del Molar' })).toBeInTheDocument();
+        });
+
+        fireEvent.change(screen.getByLabelText('Tipo de Actuación'), { target: { value: 'census' } });
+        expect(firestore.updateDoc).toHaveBeenCalledWith(
+            'artifacts/test-app/public/data/campaigns/camp-1',
+            { campaignType: 'census' }
+        );
+
+        fireEvent.change(screen.getByLabelText('Zona / Parcela Habitual'), { target: { value: 'Serra del Molar' } });
+        expect(firestore.updateDoc).toHaveBeenCalledWith(
+            'artifacts/test-app/public/data/campaigns/camp-1',
+            { zoneName: 'Serra del Molar', zoneId: 'serra-del-molar' }
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Sumar protector recogido' }));
+        expect(firestore.updateDoc).toHaveBeenCalledWith(
+            'artifacts/test-app/public/data/campaigns/camp-1',
+            { collectedProtectorsCount: 1 }
+        );
+    });
 });

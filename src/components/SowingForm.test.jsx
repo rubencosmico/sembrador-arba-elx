@@ -328,4 +328,85 @@ describe('SowingForm', () => {
             delete window.NDEFReader;
         }
     });
+
+    it('renders census mode with species catalog/custom input, size/alcorque/protector+type chips, and duplicate warning < 1.5m', async () => {
+        const onSaveMock = vi.fn().mockResolvedValue(undefined);
+        const existingCampaignLogs = [
+            {
+                id: 'other-sapling',
+                seedId: 'census_algarrobo',
+                seedName: 'Algarrobo',
+                saplingSize: 'large',
+                userId: 'other-user',
+                userName: 'Marta',
+                location: { lat: 38.2661, lng: -0.6865, acc: 1.5 }
+            }
+        ];
+
+        render(
+            <SowingForm
+                initialData={{
+                    location: { lat: 38.266105, lng: -0.6865, acc: 1.2 }
+                }}
+                seeds={[]}
+                campaignType="census"
+                campaignLogs={existingCampaignLogs}
+                currentUserId="me-1"
+                onSave={onSaveMock}
+                onCancel={vi.fn()}
+                isSaving={false}
+            />
+        );
+
+        expect(screen.getByText('1. Especie del plantón vivo')).toBeInTheDocument();
+        expect(screen.queryByText('Cantidad de Golpes')).not.toBeInTheDocument();
+        expect(screen.queryByText('Semillas por Hoyo')).not.toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent(/Posible duplicado/i);
+        expect(screen.getByRole('alert')).toHaveTextContent(/Marta/i);
+
+        const searchInput = screen.getByLabelText('1. Especie del plantón vivo');
+        fireEvent.change(searchInput, { target: { value: 'Acebuche raro' } });
+        fireEvent.click(screen.getByRole('button', { name: /\+ Usar "Acebuche raro" como otra especie/i }));
+
+        fireEvent.click(screen.getByRole('button', { name: /Joven \(25–80 cm\)/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Reparado hoy' }));
+        expect(screen.queryByText('Tipo de protector')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getAllByRole('button', { name: 'Buen estado' })[1]);
+        expect(screen.getByText('Tipo de protector')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Dañado / Reponer' }));
+        expect(screen.getByText('Tipo de protector')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Cartón' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Plástico' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Sin protector' }));
+        expect(screen.queryByText('Tipo de protector')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Retirado hoy' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Cartón' }));
+
+        fireEvent.change(screen.getByLabelText('Notas (Opcional)'), {
+            target: { value: 'Rebrote basal vigoroso' }
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /Actualizar Plantón|Guardar Plantón Vivo/i }));
+
+        await waitFor(() => {
+            expect(onSaveMock).toHaveBeenCalledTimes(1);
+        });
+
+        const payload = onSaveMock.mock.calls[0][0];
+        expect(payload).toMatchObject({
+            seedId: 'census_acebuche-raro',
+            seedName: 'Acebuche raro',
+            holeCount: 1,
+            quantity: '1',
+            saplingSize: 'medium',
+            alcorqueStatus: 'reparado',
+            protectorStatus: 'retirado',
+            protectorType: 'carton',
+            notes: 'Rebrote basal vigoroso'
+        });
+    });
 });
