@@ -11,17 +11,26 @@ import ManualView from './ManualView';
 import SowingForm from './SowingForm';
 import { filterAndSortLogs } from '../utils/logUtils';
 import { MARKER_COLORS, SOWER_EXPERIENCE_OPTIONS } from '../utils/sowingUtils';
+import {
+    SAPLING_SIZE_OPTIONS,
+    ALCORQUE_STATUS_OPTIONS,
+    PROTECTOR_STATUS_OPTIONS,
+    PROTECTOR_TYPE_OPTIONS,
+    mapSaplingSizeToGrowthStage,
+    getOptionLabel
+} from '../utils/censusUtils';
 import { getOfflinePhoto } from '../utils/db'; // Import DB utility
 import Breadcrumbs from './Breadcrumbs';
 import { ThemeToggleButton } from '../context/ThemeContext';
 import { useToast } from './ui/ToastProvider';
 
 const SowerView = ({
-    db, appId, campaignId, seeds, groups,
+    db, appId, campaignId, seeds, groups, campaignLogs = [],
     userId, userProfile, storage, onResetRole, isReadOnly,
     isOnline, pendingCount, saveToQueue, initialView = 'form',
     onNavigate, campaign, role, canManage = false, onManageLots = null
 }) => {
+    const isCensusMode = campaign?.campaignType === 'census';
     const { toast, confirmDialog } = useToast();
     const [selectedGroupId, setSelectedGroupId] = useState(null);
     const [isUserCentric, setIsUserCentric] = useState(false);
@@ -39,6 +48,7 @@ const SowerView = ({
     const [stickyDefaults, setStickyDefaults] = useState(null);
     const [formInstanceKey, setFormInstanceKey] = useState(0);
     const [stickySavedFeedback, setStickySavedFeedback] = useState(null);
+    const [recentSpeciesState, setRecentSpeciesState] = useState([]);
 
     // Si la campaña es de solo lectura, forzamos la vista de historial al montar o cambiar el estado
     useEffect(() => {
@@ -61,13 +71,13 @@ const SowerView = ({
     useEffect(() => {
         // A campaign is modern if it has participants and the user is one of them, 
         // OR if it has no groups.
-        const isModern = groups.length === 0 || (seeds.some(s => s.userAssignments?.length > 0));
+        const isModern = isCensusMode || groups.length === 0 || (seeds.some(s => s.userAssignments?.length > 0));
 
         if (isModern && userId && !selectedGroupId) {
             setIsUserCentric(true);
             setSelectedGroupId(`user_${userId}`);
         }
-    }, [groups, seeds, userId, selectedGroupId]);
+    }, [isCensusMode, groups, seeds, userId, selectedGroupId]);
 
     // Efecto para cargar estadísticas de grupos (Only if not user-centric or if selecting)
     useEffect(() => {
@@ -242,26 +252,57 @@ const SowerView = ({
         try {
             const selectedGroup = groups.find(g => g.id === selectedGroupId);
             const seed = seeds.find(s => s.id === data.seedId);
-            const seedName = seed ? seed.species : (data.seedName || 'Desconocida');
+            const seedName = isCensusMode
+                ? (data.seedName || seed?.species || 'Desconocida')
+                : (seed ? seed.species : (data.seedName || 'Desconocida'));
 
-            const commonData = {
-                holeCount: parseInt(data.holeCount) || 1,
-                microsite: data.microsite,
-                orientation: data.orientation,
-                withSubstrate: data.withSubstrate,
-                withProtector: data.withProtector,
-                quantity: String(data.quantity || '1'),
-                markerCode: data.markerCode || null,
-                markerColor: data.markerColor || null,
-                markerType: data.markerType || null,
-                markerPlacement: data.markerPlacement || null,
-                nfcTagId: data.nfcTagId || null,
-                sowerExperience: data.sowerExperience || null,
-                notes: data.notes,
-                location: data.location,
-                seedId: data.seedId,
-                seedName
-            };
+            const commonData = isCensusMode
+                ? {
+                    holeCount: 1,
+                    quantity: '1',
+                    microsite: data.alcorqueStatus === 'sin_alcorque' ? 'Sin alcorque' : 'Alcorque',
+                    orientation: null,
+                    withSubstrate: false,
+                    withProtector: ['bueno', 'danado'].includes(data.protectorStatus),
+                    zoneId: campaign?.zoneId || null,
+                    materialType: 'sapling',
+                    recordOrigin: editingLog?.recordOrigin || 'baseline_census',
+                    saplingSize: data.saplingSize || null,
+                    alcorqueStatus: data.alcorqueStatus || null,
+                    protectorStatus: data.protectorStatus || null,
+                    protectorType: ['bueno', 'danado', 'retirado'].includes(data.protectorStatus)
+                        ? (data.protectorType || null)
+                        : null,
+                    markerCode: data.markerCode || null,
+                    markerColor: data.markerColor || null,
+                    markerType: data.markerType || null,
+                    markerPlacement: data.markerPlacement || null,
+                    nfcTagId: data.nfcTagId || null,
+                    sowerExperience: data.sowerExperience || null,
+                    notes: data.notes,
+                    location: data.location,
+                    seedId: data.seedId,
+                    seedName
+                }
+                : {
+                    holeCount: parseInt(data.holeCount) || 1,
+                    microsite: data.microsite,
+                    orientation: data.orientation,
+                    withSubstrate: data.withSubstrate,
+                    withProtector: data.withProtector,
+                    quantity: String(data.quantity || '1'),
+                    markerCode: data.markerCode || null,
+                    markerColor: data.markerColor || null,
+                    markerType: data.markerType || null,
+                    markerPlacement: data.markerPlacement || null,
+                    nfcTagId: data.nfcTagId || null,
+                    sowerExperience: data.sowerExperience || null,
+                    notes: data.notes,
+                    location: data.location,
+                    seedId: data.seedId,
+                    seedName,
+                    ...(campaign?.zoneId ? { zoneId: campaign.zoneId, materialType: 'seed' } : {})
+                };
 
             let photoUrl = editingLog?.photoUrl || null;
             let syncStatus = editingLog?.syncStatus || 'synced';
@@ -309,7 +350,17 @@ const SowerView = ({
                 userId,
                 ownerId: userId,
                 userName: userProfile?.displayName || 'Sembrador',
-                timestamp: serverTimestamp()
+                timestamp: serverTimestamp(),
+                ...(isCensusMode && !editingLog
+                    ? {
+                        lastCheckupStatus: 'alive',
+                        lastSurvivingCount: 1,
+                        lastGrowthStage: mapSaplingSizeToGrowthStage(data.saplingSize),
+                        lastCheckupAt: serverTimestamp(),
+                        lastCheckupBy: userProfile?.displayName || 'Sembrador',
+                        checkupCount: 0
+                    }
+                    : {})
             };
 
             if (editingLog) {
@@ -328,7 +379,18 @@ const SowerView = ({
                 setAllTeamLogs(prev => [newLog, ...prev]);
             }
 
-            if (!editingLog && stickyEnabled) {
+            if (isCensusMode && !editingLog) {
+                setRecentSpeciesState((prev) => [
+                    { id: data.seedId, name: seedName },
+                    ...prev.filter((item) => item.name.toLowerCase() !== seedName.toLowerCase())
+                ].slice(0, 5));
+                setFormInstanceKey((k) => k + 1);
+                setStickySavedFeedback({
+                    seedName,
+                    holeCount: 1,
+                    markerCode: commonData.markerCode
+                });
+            } else if (!editingLog && stickyEnabled) {
                 setStickyDefaults({
                     seedId: data.seedId,
                     microsite: data.microsite,
@@ -377,7 +439,33 @@ const SowerView = ({
 
     const totalHoles = totalTeamHoles; // Usar el cálculo desde allTeamLogs
     const hasSeeds = mySeeds.length > 0;
+    const canUseForm = isCensusMode || hasSeeds;
     const hasLogs = allTeamLogs.length > 0;
+
+    const mergedCampaignLogs = useMemo(() => {
+        const byId = new Map();
+        (campaignLogs || []).forEach((log) => {
+            if (log?.id) byId.set(log.id, log);
+        });
+        (allTeamLogs || []).forEach((log) => {
+            if (log?.id) byId.set(log.id, log);
+        });
+        return Array.from(byId.values());
+    }, [campaignLogs, allTeamLogs]);
+
+    const recentSpecies = useMemo(() => {
+        const items = [...recentSpeciesState];
+        const seen = new Set(items.map((item) => item.name.toLowerCase()));
+        allTeamLogs.forEach((log) => {
+            const name = String(log.seedName || '').trim();
+            if (!name) return;
+            const key = name.toLowerCase();
+            if (seen.has(key)) return;
+            seen.add(key);
+            items.push({ id: log.seedId, name });
+        });
+        return items.slice(0, 5);
+    }, [recentSpeciesState, allTeamLogs]);
 
     if (!selectedGroupId) {
         // Team Selection Screen (Simplified copy from original)
@@ -524,8 +612,10 @@ const SowerView = ({
                                 <UploadCloud size={11} /> {pendingCount}
                             </div>
                         )}
-                        <span className="text-[11px] font-bold uppercase tracking-tight text-emerald-300">Total</span>
-                        <span className="text-xl font-black leading-none">{totalHoles}</span>
+                        <span className="text-[11px] font-bold uppercase tracking-tight text-emerald-300">
+                            {isCensusMode ? 'Plantones' : 'Total'}
+                        </span>
+                        <span className="text-xl font-black leading-none">{isCensusMode ? allTeamLogs.length : totalHoles}</span>
                     </div>
                 </div>
             </header>
@@ -538,9 +628,9 @@ const SowerView = ({
                             onClick={() => setView('form')}
                             className={`flex-1 flex flex-col items-center gap-1 py-2.5 rounded-[2rem] transition-all duration-300 
                                 ${view === 'form' ? 'bg-emerald-700 text-white shadow-lg' : 'text-emerald-900'}
-                                ${!hasSeeds ? 'opacity-60' : ''}`}
+                                ${!canUseForm ? 'opacity-60' : ''}`}
                         >
-                            <PlusCircle size={20} /><span className="text-xs font-bold uppercase">Siembra</span>
+                            <PlusCircle size={20} /><span className="text-xs font-bold uppercase">{isCensusMode ? 'Censo' : 'Siembra'}</span>
                         </button>
                     )}
                     <button
@@ -558,7 +648,7 @@ const SowerView = ({
             <main>
             {view === 'form' && !isReadOnly && (
                 <div className="px-3 md:px-5 pb-12 animate-slideUp max-w-lg mx-auto pt-4">
-                    {!hasSeeds ? (
+                    {!canUseForm ? (
                         <div className="glass-card p-8 rounded-3xl text-center flex flex-col items-center gap-4 border border-emerald-200 mt-10">
                             <div className="w-16 h-16 rounded-full bg-amber-100 flex items-center justify-center text-amber-800 mb-1">
                                 <AlertTriangle size={32} />
@@ -632,6 +722,10 @@ const SowerView = ({
                                 initialData={editingLog || undefined}
                                 seeds={mySeeds}
                                 existingLogs={allTeamLogs}
+                                campaignType={campaign?.campaignType || 'sowing'}
+                                campaignLogs={mergedCampaignLogs}
+                                recentSpecies={recentSpecies}
+                                currentUserId={userId}
                                 editingLogId={editingLog?.id}
                                 stickyEnabled={stickyEnabled}
                                 onToggleSticky={() => setStickyEnabled((prev) => !prev)}
@@ -752,8 +846,27 @@ const SowerView = ({
                                                             )}
                                                             {log.notes && <span className="w-1.5 h-1.5 bg-amber-500 rounded-full"></span>}
                                                         </div>
-                                                        <div className="text-xs font-medium text-emerald-900 flex items-center gap-2 mt-0.5">
-                                                            <span>{log.microsite}</span>
+                                                        <div className="text-xs font-medium text-emerald-900 flex items-center gap-2 mt-0.5 flex-wrap">
+                                                            <span>
+                                                                {log.recordOrigin === 'baseline_census'
+                                                                    ? (log.saplingSize ? getOptionLabel(SAPLING_SIZE_OPTIONS, log.saplingSize) : 'Plantón vivo')
+                                                                    : log.microsite}
+                                                            </span>
+                                                            {log.alcorqueStatus && (
+                                                                <>
+                                                                    <span aria-hidden="true">•</span>
+                                                                    <span>Alcorque: {getOptionLabel(ALCORQUE_STATUS_OPTIONS, log.alcorqueStatus)}</span>
+                                                                </>
+                                                            )}
+                                                            {log.protectorStatus && (
+                                                                <>
+                                                                    <span aria-hidden="true">•</span>
+                                                                    <span>
+                                                                        {getOptionLabel(PROTECTOR_STATUS_OPTIONS, log.protectorStatus)}
+                                                                        {log.protectorType ? ` (${getOptionLabel(PROTECTOR_TYPE_OPTIONS, log.protectorType)})` : ''}
+                                                                    </span>
+                                                                </>
+                                                            )}
                                                             <span aria-hidden="true">•</span>
                                                             <span>{log.timestamp?.seconds ? new Date(log.timestamp.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'}</span>
                                                         </div>

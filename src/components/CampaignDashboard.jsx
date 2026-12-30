@@ -22,6 +22,14 @@ import {
     VIGOR_OPTIONS
 } from '../utils/monitoringUtils';
 import { SOWER_EXPERIENCE_OPTIONS } from '../utils/sowingUtils';
+import {
+    getCampaignTypeInfo,
+    SAPLING_SIZE_OPTIONS,
+    ALCORQUE_STATUS_OPTIONS,
+    PROTECTOR_STATUS_OPTIONS,
+    PROTECTOR_TYPE_OPTIONS,
+    getOptionLabel
+} from '../utils/censusUtils';
 
 const CampaignDashboard = ({
     db, appId, storage, userProfile,
@@ -52,6 +60,13 @@ const CampaignDashboard = ({
     const [expandedSpecies, setExpandedSpecies] = useState(null);
     const [showFilters, setShowFilters] = useState(false);
     const [showCommunityModal, setShowCommunityModal] = useState(false);
+    const [collectedProtectors, setCollectedProtectors] = useState(
+        parseInt(campaign?.collectedProtectorsCount, 10) || 0
+    );
+
+    useEffect(() => {
+        setCollectedProtectors(parseInt(campaign?.collectedProtectorsCount, 10) || 0);
+    }, [campaign?.id, campaign?.collectedProtectorsCount]);
     const [filters, setFilters] = useState({
         seedId: '',
         groupName: '',
@@ -155,6 +170,36 @@ const CampaignDashboard = ({
         )
     );
     const isActive = campaign.status === 'active';
+    const isCensusMode = campaign?.campaignType === 'census';
+    const campaignTypeInfo = getCampaignTypeInfo(campaign?.campaignType);
+
+    const censusSpeciesSummary = useMemo(() => {
+        const grouped = new Map();
+        logs.forEach((log) => {
+            const key = log.seedName || 'Sin especie';
+            grouped.set(key, (grouped.get(key) || 0) + 1);
+        });
+        return Array.from(grouped.entries())
+            .map(([species, count]) => ({ species, count }))
+            .sort((a, b) => b.count - a.count);
+    }, [logs]);
+
+    const handleAdjustCollectedProtectors = async (delta) => {
+        if (!canManage || !db || !appId || !campaign?.id) return;
+        const previous = collectedProtectors;
+        const next = Math.max(0, Math.min(100000, previous + delta));
+        setCollectedProtectors(next);
+        try {
+            await updateDoc(
+                doc(db, 'artifacts', appId, 'public', 'data', 'campaigns', campaign.id),
+                { collectedProtectorsCount: next }
+            );
+        } catch (err) {
+            console.error('Error updating collected protectors count', err);
+            setCollectedProtectors(previous);
+            toast({ type: 'error', message: 'No se pudo actualizar el contador de protectores.' });
+        }
+    };
 
     const selectedLogCheckups = useMemo(() => {
         if (!selectedLog) return [];
@@ -273,7 +318,7 @@ const CampaignDashboard = ({
         return logs.some(l => l.userId === user.uid || l.ownerId === user.uid);
     }, [logs, user, isRealUser, isModern]);
 
-    const isSowDisabled = isRealUser && !hasPersonalSeeds;
+    const isSowDisabled = isRealUser && !isCensusMode && !hasPersonalSeeds;
 
     return (
         <div className="min-h-screen bg-slate-950 text-white font-sans pb-12 overflow-x-hidden">
@@ -296,6 +341,16 @@ const CampaignDashboard = ({
                             <span className="text-[10px] font-bold text-slate-400">
                                 • {campaign.organizationName || 'ARBA Elx'} • {campaign.locationName || 'Elche, España'}
                             </span>
+                            {campaign.campaignType && campaign.campaignType !== 'sowing' && (
+                                <span className="rounded-full border border-cyan-500/30 bg-cyan-500/15 px-2 py-0.5 text-[9px] font-black uppercase text-cyan-300">
+                                    {campaignTypeInfo.shortLabel}
+                                </span>
+                            )}
+                            {campaign.zoneName && (
+                                <span className="rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[9px] font-black uppercase text-teal-300">
+                                    {campaign.zoneName}
+                                </span>
+                            )}
                             {campaign.biome && (
                                 <span className="hidden sm:inline-block rounded-full border border-teal-500/20 bg-teal-500/10 px-2 py-0.5 text-[9px] font-black uppercase text-teal-400">
                                     {campaign.biome}
@@ -314,7 +369,7 @@ const CampaignDashboard = ({
                             className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider px-3.5 py-2 rounded-xl transition-all shadow-lg shadow-emerald-500/20 flex items-center gap-1.5"
                         >
                             <PlusCircle size={15} />
-                            <span>Sembrar ahora</span>
+                            <span>{isCensusMode ? 'Censar Plantón' : 'Sembrar ahora'}</span>
                         </button>
                     )}
                     {!isRealUser && onLoginClick && (
@@ -347,8 +402,26 @@ const CampaignDashboard = ({
                             <Leaf size={32} className="text-slate-950" />
                         </div>
                         <div>
-                            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest leading-none mb-1">Reforestación</p>
-                            <div className="text-4xl font-black">{totalHolesTotal} <span className="text-sm font-bold text-emerald-500">{totalHolesTotal === 1 ? 'golpe' : 'golpes'}</span></div>
+                            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest leading-none mb-1">
+                                {isCensusMode ? 'Censo de Zona' : 'Reforestación'}
+                            </p>
+                            <div className="text-4xl font-black">
+                                {isCensusMode ? (
+                                    <>
+                                        {logs.length}{' '}
+                                        <span className="text-sm font-bold text-emerald-500">
+                                            {logs.length === 1 ? 'plantón vivo' : 'plantones vivos'}
+                                        </span>
+                                    </>
+                                ) : (
+                                    <>
+                                        {totalHolesTotal}{' '}
+                                        <span className="text-sm font-bold text-emerald-500">
+                                            {totalHolesTotal === 1 ? 'golpe' : 'golpes'}
+                                        </span>
+                                    </>
+                                )}
+                            </div>
                         </div>
                     </div>
 
@@ -394,7 +467,83 @@ const CampaignDashboard = ({
                     </div>
                 </div>
 
+                {(isCensusMode || collectedProtectors > 0) && (
+                    <section className="bg-amber-500/10 border border-amber-500/30 rounded-[2rem] p-6 flex flex-wrap items-center justify-between gap-4">
+                        <div className="space-y-1">
+                            <p className="text-[10px] font-black text-amber-400 uppercase tracking-widest">
+                                Mantenimiento de Zona
+                            </p>
+                            <h3 className="text-lg font-black text-white">
+                                Protectores de marras recogidos:{' '}
+                                <span className="text-amber-300 font-mono" data-testid="collected-protectors-value">
+                                    {collectedProtectors}
+                                </span>
+                            </h3>
+                        </div>
+                        {canManage && (
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    aria-label="Restar 1 protector recogido"
+                                    onClick={() => handleAdjustCollectedProtectors(-1)}
+                                    className="px-3.5 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-xs font-black text-white hover:bg-slate-800"
+                                >
+                                    -1
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-label="Sumar 1 protector recogido"
+                                    onClick={() => handleAdjustCollectedProtectors(1)}
+                                    className="px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black hover:bg-amber-400"
+                                >
+                                    +1
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-label="Sumar 5 protectores recogidos"
+                                    onClick={() => handleAdjustCollectedProtectors(5)}
+                                    className="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black hover:bg-amber-300"
+                                >
+                                    +5
+                                </button>
+                            </div>
+                        )}
+                    </section>
+                )}
+
                 {/* Seeds / Lots Section */}
+                {isCensusMode && seeds.length === 0 ? (
+                    <section className="space-y-4">
+                        <div className="flex items-center justify-between px-2">
+                            <h2 className="text-lg font-bold flex items-center gap-2">
+                                <Sprout className="text-emerald-500" />
+                                Especies Censadas Vivas
+                            </h2>
+                            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                                {censusSpeciesSummary.length} {censusSpeciesSummary.length === 1 ? 'Especie' : 'Especies'} • {logs.length} {logs.length === 1 ? 'Plantón' : 'Plantones'}
+                            </p>
+                        </div>
+                        {censusSpeciesSummary.length === 0 ? (
+                            <div className="bg-white/5 border border-dashed border-white/10 rounded-[2rem] p-8 text-center text-slate-400 text-sm">
+                                Aún no se ha censado ningún plantón vivo en esta jornada.
+                            </div>
+                        ) : (
+                            <div className="flex flex-wrap gap-3">
+                                {censusSpeciesSummary.map(({ species, count }) => (
+                                    <div
+                                        key={species}
+                                        className="bg-white/5 border border-white/10 rounded-2xl px-4 py-3 flex items-center gap-3"
+                                    >
+                                        <span className="font-bold text-white uppercase text-sm">{species}</span>
+                                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-black">
+                                            {count}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </section>
+                ) : (
                 <section className="space-y-4">
                     <div className="flex items-center justify-between px-2">
                         <h2 className="text-lg font-bold flex items-center gap-2">
@@ -466,6 +615,7 @@ const CampaignDashboard = ({
                         ))}
                     </div>
                 </section>
+                )}
 
                 {/* Main Interactive Map / List / Monitoring Toggle */}
                 <section id="monitoring-section" className="space-y-4">
@@ -699,14 +849,16 @@ const CampaignDashboard = ({
                             >
                                 <PlusCircle size={40} strokeWidth={2.5} className={isSowDisabled ? 'text-slate-600' : ''} />
                                 <div className="text-left w-full">
-                                    <h4 className={`text-2xl font-black uppercase leading-none mb-2 ${isSowDisabled ? 'text-slate-500' : ''}`}>Registrar<br />Siembras</h4>
+                                    <h4 className={`text-2xl font-black uppercase leading-none mb-2 ${isSowDisabled ? 'text-slate-500' : ''}`}>
+                                        {isCensusMode ? (<>Censar<br />Plantones</>) : (<>Registrar<br />Siembras</>)}
+                                    </h4>
                                     <p className={`text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 ${isSowDisabled ? 'text-slate-600' : 'text-slate-950/60'}`}>
                                         {!isRealUser ? (
                                             <>Inicia sesión para participar <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" /></>
                                         ) : isSowDisabled ? (
                                             <>Sin semillas asignadas <Info size={14} /></>
                                         ) : (
-                                            <>Empezar ahora <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" /></>
+                                            <>{isCensusMode ? 'Registrar plantones vivos' : 'Empezar ahora'} <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" /></>
                                         )}
                                     </p>
                                 </div>
@@ -897,6 +1049,31 @@ const CampaignDashboard = ({
                                     </div>
 
                                     <div className="space-y-4">
+                                        {(selectedLog.recordOrigin === 'baseline_census' || selectedLog.saplingSize || selectedLog.alcorqueStatus || selectedLog.protectorStatus || selectedLog.protectorType) && (
+                                            <div className="flex flex-wrap gap-2">
+                                                {selectedLog.recordOrigin === 'baseline_census' && (
+                                                    <span className="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                                                        Censo Base Vivo
+                                                    </span>
+                                                )}
+                                                {selectedLog.saplingSize && (
+                                                    <span className="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                                        Porte: {getOptionLabel(SAPLING_SIZE_OPTIONS, selectedLog.saplingSize) || selectedLog.saplingSize}
+                                                    </span>
+                                                )}
+                                                {selectedLog.alcorqueStatus && (
+                                                    <span className="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest bg-teal-500/15 text-teal-300 border border-teal-500/30">
+                                                        Alcorque: {getOptionLabel(ALCORQUE_STATUS_OPTIONS, selectedLog.alcorqueStatus) || selectedLog.alcorqueStatus}
+                                                    </span>
+                                                )}
+                                                {selectedLog.protectorStatus && (
+                                                    <span className="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                                        Protector: {getOptionLabel(PROTECTOR_STATUS_OPTIONS, selectedLog.protectorStatus) || selectedLog.protectorStatus}
+                                                        {selectedLog.protectorType ? ` (${getOptionLabel(PROTECTOR_TYPE_OPTIONS, selectedLog.protectorType) || selectedLog.protectorType})` : ''}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
                                         <div className="flex flex-wrap gap-3">
                                             <div className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest ${selectedLog.withSubstrate ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' : 'bg-slate-800 text-slate-500'}`}>
                                                 Sustrato: {selectedLog.withSubstrate ? 'SÍ' : 'NO'}

@@ -33,6 +33,7 @@ describe('generateLogCSV', () => {
         expect(csv).toContain('Fecha,Hora,Jornada');
         expect(csv).toContain('Estado Seguimiento,Plántulas Vivas,Revisiones');
         expect(csv).toContain('Código Físico,Color Marcador,Perfil Sembrador');
+        expect(csv).toContain('Tipo Material,Origen Registro,Zona,Porte,Estado Alcorque,Estado Protector,Tipo Protector');
         expect(csv).toContain('Equipo A');
         expect(csv).toContain('Fungicida');
         expect(csv).toContain('Test note');
@@ -97,6 +98,38 @@ describe('generateLogGeoJSON', () => {
         expect(geo.features[0].properties.markerCode).toBe('26-12-P-014');
         expect(geo.features[0].properties.markerColor).toBe('Naranja');
         expect(geo.features[0].properties.sowerExperience).toBe('voluntario');
+    });
+
+    it('exports census sapling metadata in CSV and GeoJSON', () => {
+        const logs = [{
+            id: 'c1',
+            seedId: 'census_algarrobo',
+            seedName: 'Algarrobo',
+            holeCount: 1,
+            quantity: '1',
+            zoneId: 'barranco-barbasena',
+            materialType: 'sapling',
+            recordOrigin: 'baseline_census',
+            saplingSize: 'medium',
+            alcorqueStatus: 'reparado',
+            protectorStatus: 'bueno',
+            protectorType: 'carton',
+            lastCheckupStatus: 'alive',
+            lastSurvivingCount: 1,
+            location: { lat: 38.26, lng: -0.68, acc: 2 }
+        }];
+
+        const csv = generateLogCSV(logs, [], 'camp-census');
+        expect(csv).toContain('sapling,baseline_census,"barranco-barbasena",medium,reparado,bueno,carton');
+
+        const geo = JSON.parse(generateLogGeoJSON(logs, [], 'Censo Barbasena'));
+        expect(geo.features[0].properties.zoneId).toBe('barranco-barbasena');
+        expect(geo.features[0].properties.materialType).toBe('sapling');
+        expect(geo.features[0].properties.recordOrigin).toBe('baseline_census');
+        expect(geo.features[0].properties.saplingSize).toBe('medium');
+        expect(geo.features[0].properties.alcorqueStatus).toBe('reparado');
+        expect(geo.features[0].properties.protectorStatus).toBe('bueno');
+        expect(geo.features[0].properties.protectorType).toBe('carton');
     });
 });
 

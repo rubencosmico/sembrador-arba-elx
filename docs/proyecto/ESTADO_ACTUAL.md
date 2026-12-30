@@ -1,23 +1,25 @@
 # Estado Actual del Proyecto
 
-**Última actualización:** 2026-12-06
-**Rama principal en producción:** `main` *(en producción tras merge de `feature/ui-ux-field-mode`)*
-**Rama activa de desarrollo:** `main` *(rama `feature/ui-ux-field-mode` fusionada y eliminada)*
+**Última actualización:** 2026-12-30
+**Rama principal en producción:** `main` *(en producción tras merge de `feature/zone-census-mode`)*
+**Rama activa de desarrollo:** `main` *(rama `feature/zone-census-mode` fusionada y eliminada)*
 **URL de Producción (Vercel):** https://sembrador-arba-elx.vercel.app
 
 ## 1. Situación General
-- **Etapas 1–5 + UX-0 a UX-3 COMPLETADAS Y EN PRODUCCIÓN (`main`):**
+- **Etapas 1–5 + UX-0 a UX-3 + Etapa 6 Fase A COMPLETADAS Y EN PRODUCCIÓN (`main`):**
   - **P0.1–P2.C + Etapa 5:** Catálogo *Open Seed Lab* (19 especies), calculadoras `%MC`/Microondas/rehidratación, puente GPS ↔ código `AA-MM-T-NNN`, GNSS RTK (`< 5 cm`), Diana QField (`< 1 m`), Web NFC (`NTAG213`), Inteligencia Hídrica Botón Rojo + catas, trazabilidad de lotes/priming y exportación S2S/Dossier.
-  - **UX-0 a UX-3 (Modo Campo Diurno de Alto Contraste + Usabilidad):** Tema unificado por defecto en modo campo claro de alto contraste con conmutador a modo oscuro (`ThemeContext.jsx`, `index.css`), auditoría y ajuste WCAG AA de contraste en tema claro (`84dc92b`), sistema global no bloqueante de notificaciones/confirmaciones (`ToastProvider.jsx`), `ManualView.jsx` sincronizado con `doc/manual_sembrador.md`, divulgación progresiva en formularios/radar/revisión/lotes (`SowingForm.jsx`, `MonitoringRadarView.jsx`, `CheckupFormModal.jsx`, `CampaignManager.jsx`), antisolapamiento de marcadores Leaflet (`spreadOverlappingCoordinates` en `mapLayers.js`), `viewport-fit=cover` + `.pt-safe`/`.pb-safe`, favicon PWA (`public/favicon.svg`) y accesibilidad modal (`role="dialog"`, `aria-modal`, `Escape`, teclado y landmarks).
+  - **UX-0 a UX-3:** Modo campo claro de alto contraste con conmutador oscuro, `ToastProvider`, `ManualView.jsx` sincronizado, divulgación progresiva, antisolapamiento Leaflet, `viewport-fit=cover`/safe-areas, favicon PWA y accesibilidad modal.
+  - **Etapa 6 — Fase A (Zonas + Modo Censo de Plantones Vivos, Pre-Domingo 3/1):** Modelo dual `Zona × Jornada` (`campaignType`, `zoneId`, `zoneName`, `collectedProtectorsCount`), desbloqueo de censo sin lotes asignados, selector ágil de especies (recientes + catálogo *Open Seed Lab* + especie libre), chips opcionales de porte aproximado (`< 25 cm`, `25–80 cm`, `> 80 cm`), estado del alcorque, estado/tipo de protector (`plástico`, `cartón`, `malla`, `otro`), mapa satélite anti-duplicados en tiempo real (propios vs compañeros + aviso `< 1,5 m`), estado inicial `'alive'` (`baseline_census`), aislamiento en métricas S2S y nuevas columnas/propiedades en CSV/GeoJSON.
 - **Suite de Tests, Build y Despliegue Verificados:**
-  - `npm run test:rules`: **21/21 tests en verde** (emulador local `demo-arba-elx`, `0` avisos de límite de 1.000 expresiones).
-  - `npm run test:run`: **21/21 archivos, 72/72 tests en verde**.
-  - `npm run build`: **compilación Vite de producción y PWA en verde** (`1577` módulos, bundle principal `index-BtczW6nw.js`).
-  - **Vercel Production (`https://sembrador-arba-elx.vercel.app/`):** sirviendo el bundle actual (`index-BtczW6nw.js`).
+  - `npm run test:rules`: **29/29 tests en verde** (emulador local `demo-arba-elx`, `0` excepciones primarias `Caused by:`).
+  - `npm run test:run`: **22/22 archivos, 85/85 tests en verde**.
+  - `npm run build`: **compilación Vite de producción y PWA en verde** (`1578` módulos, bundle principal `index-CcynTO0H.js`).
+  - **Firebase Rules (`arba-elx-siembra`):** Desplegadas y liberadas (`compiled successfully` / `released rules firestore.rules to cloud.firestore`).
 
 ## 2. Seguridad Firebase Activa
-- **`firestore.rules` (en producción `arba-elx-siembra`):** Desplegada y verificada con la versión actual (`compiled successfully` y `released rules firestore.rules to cloud.firestore`), con soporte aditivo y retrocompatible para `P0.2`–`P2.C` (`logs`, `campaigns`, `seeds`, `checkups`). Sin bloqueos activos.
+- **`firestore.rules` (en producción `arba-elx-siembra`):** Desplegada el 2026-12-30 con soporte aditivo y retrocompatible para `P0.2`–`P2.C` y **Etapa 6 Fase A** (`campaigns`: `campaignType`, `zoneId`, `zoneName`, `collectedProtectorsCount`; `logs`: `zoneId`, `materialType`, `recordOrigin`, `saplingSize`, `alcorqueStatus`, `protectorStatus`, `protectorType` y resumen inicial `'alive'` acotado a `baseline_census`).
 - **`storage.rules`:** Ruleset `be7ec24f-db84-4d9a-9db0-7a398858921f` (sin cambios).
 
-## 3. Siguiente Paso Inmediato (Validación en Campo)
-1. **Pruebas con compañeros de ARBA Elx en producción (`https://sembrador-arba-elx.vercel.app/`):** validar en jornada privada de prueba los nuevos flujos `P0`–`P2` (especialmente GNSS RTK / Diana `< 1 m` y Web NFC en Chrome Android si se dispone de etiquetas `NTAG213`).
+## 3. Siguiente Paso Inmediato (Jornada del Domingo 3/1/2027 y Fase B)
+1. **Jornada del domingo 3/1/2027:** Crear una jornada con tipo **`Censo / Mantenimiento de Zona`** y el nombre de la **Zona** habitual; los voluntarios ya pueden censar plantones vivos sin asignación previa de lotes y el coordinador puede llevar el contador de **protectores de marras recogidos**.
+2. **Fase B (enero 2027, antes de recibir los nuevos plantones):** Lotes de vivero (`materialType: 'sapling'`), bolsa común de cuadrilla sin asignación individual previa y conmutador `Esta Jornada ↔ Toda la Zona` en Mapa y Radar.

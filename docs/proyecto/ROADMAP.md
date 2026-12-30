@@ -101,3 +101,19 @@
 
 ## Etapa 5: Mantenimiento Técnico Adicional (COMPLETADA EN `main`)
 - [x] **Revisión de SDKs de Cloud Storage:** Actualizado `@google-cloud/storage` (`7.18.0` → **`7.22.0`** `>= 7.19.0`) y `firebase-admin` (`13.6.0` → **`13.10.0`**) en `package-lock.json`; `scripts/` no ejecuta subidas server-side a Cloud Storage (las fotos de campo usan el SDK Web modular `firebase@^12.7.0`), por lo que el `TODO.md` queda cerrado y eliminado.
+
+---
+
+## Etapa 6: Zonas Permanentes, Censo de Plantones Vivos y Mejoras de Campo 2027 (EN CURSO)
+
+### Fase A: Sprint Pre-Domingo 3/1 — Zonas + Modo Censo de Plantones Vivos (COMPLETADA EN `main`)
+- [x] **Modelo Dual Zona × Jornada y Reglas (`firestore.rules` vía `firestore-rules-author`, `censusUtils.js`):** Campos aditivos `campaignType` (`'sowing' | 'census' | 'planting' | 'hybrid'`), `zoneId`, `zoneName` y `collectedProtectorsCount` en `campaigns`; `zoneId`, `materialType`, `recordOrigin`, `saplingSize`, `alcorqueStatus`, `protectorStatus`, `protectorType` y resumen inicial `'alive'` acotado a `recordOrigin == 'baseline_census'` en `logs`.
+- [x] **Gestión de Zona, Tipo y Contador de Protectores (`CampaignManager.jsx`, `CampaignDashboard.jsx`, `LandingPage.jsx`):** Creación/edición de `campaignType` y `zoneName` con `<datalist>` de zonas existentes, badges en tarjetas y contador rápido de protectores de marras recogidos (`-1` / `+1` / `+5` en dashboard y controles en ajustes).
+- [x] **Modo Censo Ágil + Mapa Anti-Duplicados (`SowerView.jsx`, `SowingForm.jsx`, `PrecisionMapPicker.jsx`, `App.jsx`):** Desbloqueo sin asignación previa de lotes, selector rápido de especies (recientes + catálogo *Open Seed Lab* + especie libre), chips opcionales de porte aproximado (`< 25 cm`, `25–80 cm`, `> 80 cm`), estado del alcorque, estado y tipo de protector (plástico, cartón, malla, otro), pines de compañeros en cian y alerta no bloqueante a `< 1,5 m`.
+- [x] **Analítica y Exportación (`monitoringUtils.js`, `csvUtils.js`):** Exclusión de `baseline_census` en métricas S2S de siembra directa (`% Emergencia`, `Supervivencia 1`, `Supervivencia 2`), manteniéndolos como `'alive'` en el estado de supervivencia de la zona, y nuevas columnas/propiedades en CSV y GeoJSON.
+- [x] **Tests, Reglas y Despliegue:** `npm run test:rules` (**29/29**), `npm run test:run` (**22/22 archivos, 85/85 tests**), `npm run build` (**1578 módulos**, `index-CcynTO0H.js`), `firestore.rules` desplegadas en `arba-elx-siembra` y paso a `main`.
+
+### Fase B y Siguientes (PENDIENTES)
+- [ ] **Fase B (Plantones de vivero + Vista de Zona):** Lotes de vivero (`materialType: 'sapling'`), bolsa común de cuadrilla sin asignación individual previa, y conmutador `Esta Jornada ↔ Toda la Zona` en Mapa y Radar.
+- [ ] **Revisión cuantitativa, hallazgos post-siembra, multifoto offline y buscador/filtros en portada (Etapa 6 restante).**
+- [ ] **Alcorques híbridos (`plantón + semillas`) y Modo Prescripciones / Zonas KML/GeoJSON en 3 toques (Etapas 7–8).**

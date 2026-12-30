@@ -8,7 +8,9 @@ export const generateLogCSV = (logs, seeds = [], campaignId = '') => {
         "Protector", "Sustrato", "Lat", "Lng", "Golpes", "Notas",
         "Foto URL", "Estado Seguimiento", "Plántulas Vivas", "Revisiones",
         "Protocolo ID", "Procedencia Genética", "Año Cosecha",
-        "Código Físico", "Color Marcador", "Perfil Sembrador"
+        "Código Físico", "Color Marcador", "Perfil Sembrador",
+        "Tipo Material", "Origen Registro", "Zona",
+        "Porte", "Estado Alcorque", "Estado Protector", "Tipo Protector"
     ];
     const rows = logs.map(log => {
         const date = log.timestamp?.seconds ? new Date(log.timestamp.seconds * 1000) : null;
@@ -43,7 +45,14 @@ export const generateLogCSV = (logs, seeds = [], campaignId = '') => {
             seed?.harvestYear || '',
             `"${(log.markerCode || '').replace(/"/g, '""')}"`,
             `"${(log.markerColor || '').replace(/"/g, '""')}"`,
-            log.sowerExperience || ''
+            log.sowerExperience || '',
+            log.materialType || '',
+            log.recordOrigin || '',
+            `"${(log.zoneId || '').replace(/"/g, '""')}"`,
+            log.saplingSize || '',
+            log.alcorqueStatus || '',
+            log.protectorStatus || '',
+            log.protectorType || ''
         ];
     });
 
@@ -91,6 +100,13 @@ export const generateLogGeoJSON = (logs = [], seeds = [], campaignName = '') => 
                     sowerExperience: log.sowerExperience || null,
                     markerCode: log.markerCode || null,
                     markerColor: log.markerColor || null,
+                    zoneId: log.zoneId || null,
+                    materialType: log.materialType || null,
+                    recordOrigin: log.recordOrigin || null,
+                    saplingSize: log.saplingSize || null,
+                    alcorqueStatus: log.alcorqueStatus || null,
+                    protectorStatus: log.protectorStatus || null,
+                    protectorType: log.protectorType || null,
                     checkupStatus: log.lastCheckupStatus || 'unreviewed',
                     checkupStatusLabel: log.lastCheckupStatus
                         ? (CHECKUP_STATUSES[log.lastCheckupStatus]?.label || log.lastCheckupStatus)

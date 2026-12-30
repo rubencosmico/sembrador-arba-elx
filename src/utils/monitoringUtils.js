@@ -282,6 +282,7 @@ export const computeSemillistasMetrics = (logs = [], checkups = []) => {
     let s2AliveCount = 0;
 
     (logs || []).forEach((log) => {
+        if (log?.recordOrigin === 'baseline_census') return;
         const logCheckups = checkupsByLog.get(log.id) || [];
         if (logCheckups.length === 0) return;
 

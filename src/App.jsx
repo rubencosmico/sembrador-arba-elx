@@ -638,7 +638,7 @@ function App() {
         return (
             <SowerView
                 db={db} appId={appId} campaignId={campaign.id}
-                seeds={seeds} groups={groups} userId={user?.uid} userProfile={userProfile}
+                seeds={seeds} groups={groups} campaignLogs={logs} userId={user?.uid} userProfile={userProfile}
                 storage={storage}
                 onResetRole={() => setRole(null)}
                 isReadOnly={isReadOnly}

@@ -1,5 +1,28 @@
 # Bitácora Técnica del Proyecto
 
+## [2026-12-30] — Etapa 6 Fase A en Producción (`main`): Zonas Permanentes y Modo Censo de Plantones Vivos (Sprint Pre-Domingo 3/1)
+
+### Resumen de la Sesión
+Se analizó el documento de Especificaciones Funcionales de Campo (05/12/2026) y la necesidad inmediata de censar plantones vivos de distintos años durante la jornada de mantenimiento del **domingo 3/1/2027**. Para resolver la tensión entre jornadas y zonas sin perder cohortes históricas, se implementó la **Fase A** de forma 100 % aditiva y retrocompatible en la rama `feature/zone-census-mode`, se desplegó `firestore.rules` en `arba-elx-siembra` tras reautenticar Firebase CLI y se fusionó en `main`.
+
+### Cambios Implementados
+- **Dominio y utilidades ([censusUtils.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/censusUtils.js), [censusUtils.test.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/censusUtils.test.js)):** Constantes `CAMPAIGN_TYPES`, `SAPLING_SIZE_OPTIONS`, `ALCORQUE_STATUS_OPTIONS`, `PROTECTOR_STATUS_OPTIONS`, `PROTECTOR_TYPE_OPTIONS`, `slugifyZoneId`, `buildCensusSpeciesId`, `buildCensusSpeciesCatalog`, `mapSaplingSizeToGrowthStage` y `findNearbyLogs`.
+- **Seguridad Firestore ([firestore.rules](file:///home/ruben/dev/sembrador-arba-elx/firestore.rules), [firestore.rules.test.js](file:///home/ruben/dev/sembrador-arba-elx/tests/rules/firestore.rules.test.js)):** Validación de `campaignType`, `zoneId`, `zoneName`, `collectedProtectorsCount` en `campaigns`; `zoneId`, `materialType`, `recordOrigin`, `saplingSize`, `alcorqueStatus`, `protectorStatus`, `protectorType` en `logs`; y creación directa de resumen inicial `'alive'` únicamente cuando `recordOrigin == 'baseline_census'`. Optimización AST en `isValidLogCreate` y `canUpdateLog`.
+- **Analítica y Exportación ([monitoringUtils.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/monitoringUtils.js), [csvUtils.js](file:///home/ruben/dev/sembrador-arba-elx/src/utils/csvUtils.js)):** Exclusión de `baseline_census` en `computeSemillistasMetrics` manteniéndolos vivos en `computeMonitoringStats`; nuevas columnas/propiedades en CSV y GeoJSON.
+- **UI de Zona, Censo y Anti-Duplicados ([CampaignManager.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/CampaignManager.jsx), [LandingPage.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/LandingPage.jsx), [CampaignDashboard.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/CampaignDashboard.jsx), [App.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/App.jsx), [SowerView.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/SowerView.jsx), [SowingForm.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/SowingForm.jsx), [PrecisionMapPicker.jsx](file:///home/ruben/dev/sembrador-arba-elx/src/components/PrecisionMapPicker.jsx)):**
+  - Selector de `Tipo de Actuación` y `Zona / Parcela Habitual` con `<datalist>` de zonas existentes y badges en tarjetas.
+  - Contador global de protectores de marras recogidos (`-1` / `+1` / `+5` en dashboard y controles en ajustes).
+  - Desbloqueo del formulario en modo `census` sin lotes asignados, chips de especies recientes + buscador sobre *Open Seed Lab* + especie libre, chips de porte aproximado, estado del alcorque, estado del protector y tipo de protector condicional (`plástico`, `cartón`, `malla`, `otro`).
+  - Pines en tiempo real diferenciados (propios esmeralda vs compañeros cian) y aviso no bloqueante de posible duplicado a `< 1,5 m`.
+
+### Verificación
+- `npm run test:rules`: **29/29 tests en verde** (emulador local `demo-arba-elx`, `0` excepciones primarias `Caused by:`).
+- `npm run test:run`: **22/22 archivos, 85/85 tests en verde**.
+- `npm run build`: **1578 módulos transformados, PWA generada en `dist/`** (`index-CcynTO0H.js`).
+- `firebase deploy --only firestore:rules --project arba-elx-siembra --non-interactive`: `compiled successfully` y `released rules firestore.rules to cloud.firestore`.
+
+---
+
 ## [2026-12-06] — Despliegue UX-0 a UX-3 en Producción (`main`): Modo Campo Alto Contraste, Divulgación Progresiva y Accesibilidad
 
 ### Resumen de la Sesión

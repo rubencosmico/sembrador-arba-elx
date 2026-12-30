@@ -6,6 +6,7 @@ import L from 'leaflet';
 import MapLayerControl from './MapLayerControl';
 import { ThemeToggleButton } from '../context/ThemeContext';
 import { spreadOverlappingCoordinates } from '../utils/mapLayers';
+import { getCampaignTypeInfo } from '../utils/censusUtils';
 
 // Fix for default marker icon
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
@@ -480,6 +481,11 @@ const LandingPage = ({
                                         <div className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-900/80 text-slate-300 border border-slate-700/60">
                                             {c.organizationName || 'ARBA Elx'}
                                         </div>
+                                        {c.campaignType && c.campaignType !== 'sowing' && (
+                                            <div className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                                                {getCampaignTypeInfo(c.campaignType).shortLabel}
+                                            </div>
+                                        )}
                                     </div>
                                     {c.visibility === 'private' && (
                                         <div className="text-slate-500">
@@ -491,11 +497,18 @@ const LandingPage = ({
                                 </div>
                                 <h4 className="text-xl font-bold mb-2 group-hover:text-emerald-400 transition-colors uppercase">{c.name}</h4>
                                 <p className="text-slate-400 text-sm line-clamp-3 mb-4">{c.description || 'Contribuir a la plantación y seguimiento de especies autóctonas.'}</p>
-                                {c.biome && (
-                                    <div className="mb-4">
-                                        <span className="inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-bold text-teal-400 bg-teal-500/10 border border-teal-500/20">
-                                            {c.biome}
-                                        </span>
+                                {(c.biome || c.zoneName) && (
+                                    <div className="mb-4 flex flex-wrap gap-1.5">
+                                        {c.zoneName && (
+                                            <span className="inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-bold text-cyan-300 bg-cyan-500/10 border border-cyan-500/20">
+                                                {c.zoneName}
+                                            </span>
+                                        )}
+                                        {c.biome && (
+                                            <span className="inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-bold text-teal-400 bg-teal-500/10 border border-teal-500/20">
+                                                {c.biome}
+                                            </span>
+                                        )}
                                     </div>
                                 )}
 

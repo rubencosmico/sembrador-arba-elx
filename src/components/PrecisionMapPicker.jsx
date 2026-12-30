@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Crosshair, RotateCcw, MapPin, X } from 'lucide-react';
 import MapLayerControl from './MapLayerControl';
 import { ELX_DEFAULT_CENTER, formatGpsAccuracy, nudgeCoordinates } from '../utils/mapLayers';
+import { SAPLING_SIZE_OPTIONS, getOptionLabel } from '../utils/censusUtils';
 
 const roundCoord = (value) => Number(value.toFixed(7));
 
@@ -37,6 +38,8 @@ const PrecisionMapPicker = ({
     existingLogs = [],
     editingLogId = null,
     isManuallyPinned = false,
+    currentUserId = null,
+    isCensusMode = false,
     onSelectCoordinates,
     onRecenterGps,
     onClose
@@ -146,27 +149,43 @@ const PrecisionMapPicker = ({
                         </>
                     )}
 
-                    {nearbyLogs.map((log) => (
-                        <CircleMarker
-                            key={log.id}
-                            center={[log.location.lat, log.location.lng]}
-                            radius={4}
-                            pathOptions={{
-                                color: '#ffffff',
-                                weight: 1.5,
-                                fillColor: '#10b981',
-                                fillOpacity: 0.9
-                            }}
-                        >
-                            <Popup>
-                                <div className="text-xs font-bold text-slate-800">
-                                    {log.markerCode ? `[${log.markerCode}] ` : ''}
-                                    {log.seedName || log.species || 'Siembra'}
-                                    {log.holeCount ? ` · ${log.holeCount} golpes` : ''}
-                                </div>
-                            </Popup>
-                        </CircleMarker>
-                    ))}
+                    {nearbyLogs.map((log) => {
+                        const isTeammate = Boolean(
+                            currentUserId &&
+                            (log.userId || log.ownerId) &&
+                            log.userId !== currentUserId &&
+                            log.ownerId !== currentUserId
+                        );
+                        const fillColor = isTeammate ? '#06b6d4' : '#10b981';
+                        return (
+                            <CircleMarker
+                                key={log.id}
+                                center={[log.location.lat, log.location.lng]}
+                                radius={isCensusMode ? 5 : 4}
+                                pathOptions={{
+                                    color: '#ffffff',
+                                    weight: 1.5,
+                                    fillColor,
+                                    fillOpacity: 0.92
+                                }}
+                            >
+                                <Popup>
+                                    <div className="text-xs font-bold text-slate-800 space-y-0.5">
+                                        <div>
+                                            {log.markerCode ? `[${log.markerCode}] ` : ''}
+                                            {log.seedName || log.species || 'Registro'}
+                                            {log.saplingSize ? ` · ${getOptionLabel(SAPLING_SIZE_OPTIONS, log.saplingSize)}` : (!isCensusMode && log.holeCount ? ` · ${log.holeCount} golpes` : '')}
+                                        </div>
+                                        {(log.userName || log.groupName) && (
+                                            <div className="text-[11px] font-medium text-slate-500">
+                                                {isTeammate ? `Compañero: ${log.userName || log.groupName}` : `Tuyo (${log.userName || log.groupName})`}
+                                            </div>
+                                        )}
+                                    </div>
+                                </Popup>
+                            </CircleMarker>
+                        );
+                    })}
 
                     {hasAssignedPoint && (
                         <Marker
@@ -215,6 +234,12 @@ const PrecisionMapPicker = ({
                     </div>
 
                     <div className="flex items-center gap-1.5">
+                        {nearbyLogs.some((log) => currentUserId && (log.userId || log.ownerId) && log.userId !== currentUserId && log.ownerId !== currentUserId) && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                                <span className="h-2 w-2 rounded-full bg-emerald-500" /> Tuyos
+                                <span className="ml-1 h-2 w-2 rounded-full bg-cyan-500" /> Compañeros
+                            </span>
+                        )}
                         {(hasAssignedPoint || hasRawGps) && (
                             <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-black uppercase text-emerald-800">
                                 ±{formatGpsAccuracy(location?.acc ?? rawGpsLocation?.acc)}
