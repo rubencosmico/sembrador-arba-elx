@@ -33,6 +33,7 @@
     ├── hooks/useOfflineQueue.js   # Sincronización diferida de fotos en modo sin conexión
     ├── utils/
     │   ├── auth-utils.js          # Validación y medidor de seguridad de contraseñas
+    │   ├── censusUtils.js         # Tipos de jornada, zonas (slug), catálogo de censo y anti-duplicados GPS
     │   ├── csvUtils.js            # Exportación abierta a CSV enriquecido y GeoJSON (QGIS)
     │   ├── db.js                  # Cola local en IndexedDB para fotos offline
     │   ├── imageUtils.js          # Compresión de imágenes en cliente mediante Canvas
@@ -76,6 +77,7 @@
   - `visibility` (`'public'` | `'private'`), `ownerId` (UID creador), `coordinators` (`[uid]`), `participants` (`[uid]`)
   - `coordinates` (`{ lat, lng }` opcional; si no existe, `LandingPage` infiere ubicación aproximada desde los primeros `logs`).
   - **Metadatos multi-colectivo (opcionales, retrocompatibles):** `organizationName` (por defecto `"ARBA Elx"`), `locationName` (por defecto `"Elche, España"`), `biome` (`'mediterranean_steppe'` | `'mediterranean_forest'` | `'post_fire'` | `'riparian'` | `'coastal_dune'` | `'mountain'` | `'other'`).
+  - **Modelo Dual Zona × Jornada y mantenimiento (opcionales, retrocompatibles — Etapa 6 Fase A):** `campaignType` (`'sowing'` | `'census'` | `'planting'` | `'hybrid'`), `zoneId` (slug normalizado de la parcela), `zoneName` (nombre legible de la zona), `collectedProtectorsCount` (`0..100000`, contador global de protectores de marras recogidos).
 - **`seeds/{seedId}`**:
   - `campaignId`, `species`, `provider`, `treatment`, `photo`, `createdAt`, `deleted`
   - `protocolId` (opcional, referencia a catálogo/colección `seedProtocols`), `originLocation` (procedencia genética), `harvestYear` (año de cosecha)
@@ -90,7 +92,8 @@
 - **`logs/{logId}`**:
   - `campaignId`, `seedId`, `seedName`, `holeCount`, `quantity`, `microsite`, `orientation`, `withSubstrate`, `withProtector`, `notes`, `location` (`{ lat, lng, acc }`), `photoUrl`, `syncStatus`, `timestamp`
   - **Atribución híbrida:** `groupId`, `groupName` (nombre del equipo en `main` o `displayName` en modo personal), `userId` (UID del autor) y `ownerId` (`uid` del propietario reclamado/autenticado o `null` si está pendiente de reclamar).
-  - **Resumen desnormalizado de seguimiento longitudinal (opcional):** `lastCheckupStatus` (`'alive'` | `'dormant'` | `'dead'` | `'predated'` | `'not_found'`), `lastCheckupAt`, `lastSurvivingCount`, `lastGrowthStage` (`'cotyledons'` | `'seedling'` | `'juvenile'` | `'established'`), `checkupCount`, `lastCheckupBy`, `updatedAt`.
+  - **Resumen desnormalizado de seguimiento longitudinal (opcional):** `lastCheckupStatus` (`'alive'` | `'dormant'` | `'dead'` | `'predated'` | `'not_found'`), `lastCheckupAt`, `lastSurvivingCount`, `lastGrowthStage` (`'cotyledons'` | `'seedling'` | `'juvenile'` | `'established'`), `checkupCount`, `lastCheckupBy`, `updatedAt` *(en `create`, estos campos solo se permiten cuando `recordOrigin == 'baseline_census'` y `lastCheckupStatus == 'alive'`)*.
+  - **Campos de Zona y Censo de Plantones Vivos (opcionales, retrocompatibles — Etapa 6 Fase A):** `zoneId`, `materialType` (`'seed'` | `'sapling'`), `recordOrigin` (`'initial'` | `'baseline_census'` | `'finding_unlogged'` | `'finding_regeneration'`), `saplingSize` (`'small'` | `'medium'` | `'large'`), `alcorqueStatus` (`'reparado'` | `'bueno'` | `'necesita_reparacion'` | `'sin_alcorque'`), `protectorStatus` (`'bueno'` | `'danado'` | `'retirado'` | `'sin_protector'`), `protectorType` (`'plastico'` | `'carton'` | `'malla'` | `'otro'`).
 - **`checkups/{checkupId}`** *(Revisiones longitudinales en campo)*:
   - `campaignId`, `logId`, `status` (`'alive'` | `'dormant'` | `'dead'` | `'predated'` | `'not_found'`)
   - `survivingCount` (`0..1000`, requerido cuando `'alive'`), `growthStage` (`'cotyledons'` | `'seedling'` | `'juvenile'` | `'established'`, opcional)
